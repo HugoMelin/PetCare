@@ -1,8 +1,9 @@
 import { requireAuth } from "~~/server/utils/auth";
 import { prisma } from "~~/server/utils/prisma";
-import { validateSubscription } from "~~/server/utils/push";
+import { validateSubscription, requirePushEnabled } from "~~/server/utils/push";
 export default defineEventHandler(async (event) => {
   const session = await requireAuth(event);
+  await requirePushEnabled();
   const data = validateSubscription(await readBody(event));
   try {
     await prisma.pushSubscription.create({

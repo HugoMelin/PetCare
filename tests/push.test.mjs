@@ -23,7 +23,19 @@ function load(path, imports, globals = {}) {
   const exports = {};
   vm.runInNewContext(source, {
     exports,
-    require: (name) => (name in imports ? imports[name] : require(name)),
+    require: (name) => {
+      if (name === "./push" || name === "~~/server/utils/push") {
+        return {
+          isPushEnabled: async () => true,
+          requirePushEnabled: async () => {},
+          ...imports[name],
+        };
+      }
+      if (name in imports) return imports[name];
+      if (name === "./featureEnabled")
+        return { isFeatureEnabled: async () => ({ enabled: true }) };
+      return require(name);
+    },
     Buffer,
     setTimeout,
     clearTimeout,
@@ -486,4 +498,162 @@ test("push registration times out if the worker never starts", async () => {
     },
   );
   await assert.rejects(pushRegistration(5), /version compilée/);
+});
+
+test("global feature flag blocks push transport when disabled, missing, or unavailable", async () => {
+  for (const feature of [{ enabled: false }, null, "unavailable"]) {
+    let sends = 0;
+    const { sendPush } = load(
+      "../server/utils/push.ts",
+      {
+        "./prisma": { prisma: {} },
+        "./featureEnabled": {
+          isFeatureEnabled: async (key) => {
+            assert.equal(key, "push-notifications");
+            if (feature === "unavailable")
+              throw new Error("database unavailable");
+            return feature || { enabled: false };
+          },
+        },
+        "web-push": {
+          sendNotification: async () => {
+            sends++;
+          },
+        },
+      },
+      { createError, console: { error: () => {} } },
+    );
+    await assert.rejects(
+      sendPush(
+        {
+          id: "device",
+          endpoint: "https://fcm.googleapis.com/a",
+          p256dh: "key",
+          auth: "auth",
+        },
+        "test",
+      ),
+      { statusCode: 503 },
+    );
+    assert.equal(sends, 0);
+  }
+});
+
+test("disabled feature blocks subscription creation and testing before writes", async () => {
+  for (const route of ["subscriptions.post", "test.post"]) {
+    const handler = load(
+      `../server/api/push/${route}.ts`,
+      {
+        "~~/server/utils/auth": {
+          requireAuth: async () => ({ user: { id: "current" } }),
+        },
+        "~~/server/utils/prisma": { prisma: {} },
+        "~~/server/utils/push": {
+          requirePushEnabled: async () => {
+            throw createError({
+              statusCode: 503,
+              data: { code: "PUSH_DISABLED" },
+            });
+          },
+        },
+      },
+      { defineEventHandler: (handler) => handler },
+    ).default;
+    await assert.rejects(handler({}), { statusCode: 503 });
+  }
+});
+
+test("disabled push leaves medication reservations untouched", async () => {
+  const { sendMedicationPushReminders } = load(
+    "../server/utils/push-reminders.ts",
+    {
+      "./prisma": { prisma: {} },
+      "./push": { isPushEnabled: async () => false },
+    },
+  );
+  const result = await sendMedicationPushReminders(pets);
+  assert.equal(result.length, 0);
+});
+
+test("switching push off during a batch releases the unused reservation", async () => {
+  let released = 0;
+  const { sendMedicationPushReminders } = load(
+    "../server/utils/push-reminders.ts",
+    {
+      "./prisma": {
+        prisma: {
+          pushDelivery: {
+            create: async () => ({ id: "reserved" }),
+            deleteMany: async ({ where }) => {
+              assert.equal(where.id, "reserved");
+              released++;
+            },
+          },
+        },
+      },
+      "./push": {
+        sendPush: async () => {
+          throw createError({
+            statusCode: 503,
+            data: { code: "PUSH_DISABLED" },
+          });
+        },
+      },
+    },
+  );
+  await sendMedicationPushReminders(pets);
+  assert.equal(released, 1);
+});
+
+test("subscription deletion remains available when the global feature is off", async () => {
+  let deleted = 0;
+  const handler = load(
+    "../server/api/push/subscriptions.delete.ts",
+    {
+      "~~/server/utils/auth": {
+        requireAuth: async () => ({ user: { id: "current" } }),
+      },
+      "~~/server/utils/prisma": {
+        prisma: {
+          pushSubscription: {
+            deleteMany: async ({ where }) => {
+              assert.equal(where.userId, "current");
+              deleted++;
+            },
+          },
+        },
+      },
+      "~~/server/utils/push": {
+        endpointHash: () => "hash",
+        validateEndpoint: (value) => value,
+        requirePushEnabled: async () => {
+          throw new Error("must not gate deletion");
+        },
+      },
+    },
+    {
+      defineEventHandler: (handler) => handler,
+      readBody: async () => ({ endpoint: "endpoint" }),
+    },
+  ).default;
+  await handler({});
+  assert.equal(deleted, 1);
+});
+
+test("feature service respects missing flags and scheduled activation", async () => {
+  let feature;
+  const { isFeatureEnabled } = load(
+    "../server/utils/featureEnabled.ts",
+    {},
+    {
+      prisma: { feature: { findUnique: async () => feature } },
+    },
+  );
+  assert.equal((await isFeatureEnabled("push-notifications")).enabled, false);
+  feature = { enabled: true, enabledAt: new Date(Date.now() + 86400000) };
+  assert.equal((await isFeatureEnabled("push-notifications")).enabled, false);
+  feature.enabledAt = new Date(Date.now() - 86400000);
+  assert.equal((await isFeatureEnabled("push-notifications")).enabled, true);
+  feature.enabled = false;
+  assert.equal((await isFeatureEnabled("push-notifications")).enabled, false);
 });

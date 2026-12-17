@@ -14,6 +14,7 @@ const props = withDefaults(
   defineProps<{ user?: { email: string; emailVerified: boolean } | null }>(),
   { user: null },
 );
+const { data: pushFeature } = await isFeatureEnabled("push-notifications");
 const editingProfile = ref(false);
 const handleSendEmailVerification = async () => {
   if (!props.user?.email) return;
@@ -82,7 +83,7 @@ const handleSendEmailVerification = async () => {
       </div>
 
       <ReminderSection />
-      <PushSection />
+      <PushSection v-if="pushFeature?.enabled" />
 
       <AccountActions />
     </template>

@@ -1,5 +1,5 @@
 import { prisma } from "./prisma";
-import { sendPush } from "./push";
+import { sendPush, isPushEnabled } from "./push";
 
 type Subscription = Parameters<typeof sendPush>[0];
 type ReminderPet = {
@@ -20,6 +20,7 @@ export function reminderDay(now = new Date()) {
 
 export async function sendMedicationPushReminders(pets: ReminderPet[]) {
   const results: Array<{ channel: string; status: string }> = [];
+  if (!(await isPushEnabled())) return results;
   const day = reminderDay();
   for (const pet of pets) {
     if (!pet.medications.length) continue;
@@ -59,6 +60,16 @@ export async function sendMedicationPushReminders(pets: ReminderPet[]) {
             status: sent ? "accepted" : "expired",
           });
         } catch (error) {
+          if (
+            (error as { data?: { code?: string } }).data?.code ===
+            "PUSH_DISABLED"
+          ) {
+            // Release the reservation: no delivery was attempted while disabled.
+            await prisma.pushDelivery.deleteMany({
+              where: { id: delivery.id },
+            });
+            return results;
+          }
           const detail =
             error instanceof Error ? error.message : "Erreur inconnue";
           await prisma.pushDelivery

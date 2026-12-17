@@ -1,6 +1,27 @@
 import { createHash } from "node:crypto";
 import * as webpush from "web-push";
 import { prisma } from "./prisma";
+import { isFeatureEnabled } from "./featureEnabled";
+
+export async function isPushEnabled() {
+  try {
+    return (await isFeatureEnabled("push-notifications")).enabled;
+  } catch {
+    console.error(
+      "Impossible de vérifier la fonctionnalité push-notifications ; envoi désactivé.",
+    );
+    return false;
+  }
+}
+
+export async function requirePushEnabled() {
+  if (!(await isPushEnabled()))
+    throw createError({
+      statusCode: 503,
+      message: "Les notifications push sont temporairement désactivées.",
+      data: { code: "PUSH_DISABLED" },
+    });
+}
 
 export const endpointHash = (endpoint: string) =>
   createHash("sha256").update(endpoint).digest("hex");
@@ -61,6 +82,7 @@ export async function sendPush(
   subscription: { id: string; endpoint: string; p256dh: string; auth: string },
   body: string,
 ) {
+  await requirePushEnabled();
   const config = useRuntimeConfig();
   if (
     !config.public.vapidPublicKey ||

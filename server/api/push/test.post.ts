@@ -1,8 +1,14 @@
 import { requireAuth } from "~~/server/utils/auth";
 import { prisma } from "~~/server/utils/prisma";
-import { endpointHash, validateEndpoint, sendPush } from "~~/server/utils/push";
+import {
+  endpointHash,
+  validateEndpoint,
+  sendPush,
+  requirePushEnabled,
+} from "~~/server/utils/push";
 export default defineEventHandler(async (event) => {
   const session = await requireAuth(event);
+  await requirePushEnabled();
   const body = await readBody(event);
   const subscription = await prisma.pushSubscription.findFirst({
     where: {
@@ -49,6 +55,8 @@ export default defineEventHandler(async (event) => {
       "Les notifications sont activées sur cet appareil.",
     );
   } catch (error) {
+    if ((error as { data?: { code?: string } }).data?.code === "PUSH_DISABLED")
+      throw error;
     const statusCode = (error as { statusCode?: number }).statusCode;
     console.error("Échec du test push", {
       providerStatus: statusCode || "unavailable",

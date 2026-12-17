@@ -86,6 +86,12 @@ Les rappels push sont activables par appareil dans **Paramètres → Mon compte*
 4. Conserver l’appel serveur existant à `GET /api/medications/notifications`, avec l’en-tête `x-cron-secret` correspondant à `CRON_SECRET`. Planifier un appel quotidien sur le VPS ; les push partent lors de cet appel, sans ordonnanceur dans le navigateur. Les échéances des médicaments restent celles du sélecteur existant (J−7 et retards).
 5. Sur l’environnement HTTPS de validation, mettre à jour une PWA déjà installée, activer les notifications, envoyer un test puis vérifier la réception PWA fermée et l’ouverture de `/medicaments`. Répéter sur Android et iPhone avant production.
 
+### Interrupteur global des notifications push
+
+Dans **Administration → Fonctionnalités**, la clé `push-notifications` contrôle les notifications push. La migration crée cette fonctionnalité activée pour conserver le comportement existant, sans écraser un choix déjà enregistré. La date d’activation planifiée du service de fonctionnalités est respectée.
+
+La désactivation masque le réglage après rechargement des paramètres et bloque immédiatement côté serveur les nouveaux abonnements, les tests et les prochains envois push. Si la clé est absente ou sa vérification échoue, aucun push n’est envoyé. Le cron continue les rappels par e-mail. Les abonnements sont conservés pour une réactivation ultérieure ; leur suppression et la déconnexion restent possibles. Les notifications déjà transmises au fournisseur peuvent encore arriver.
+
 ### Comportement et diagnostic
 
 - Un abonnement actif vaut activation des rappels sur cet appareil. La désactivation et la déconnexion retirent cet abonnement côté serveur. Si ce retrait échoue, la déconnexion est interrompue : réessayer avec une connexion réseau pour ne pas laisser l’ancien compte associé. Les notifications déjà transmises peuvent encore être affichées.
