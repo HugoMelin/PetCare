@@ -3,6 +3,8 @@ import {
   getAllMedicationsNotifications,
 } from "~~/server/utils/medicationsNotfications";
 import { medicationsReminderEmail } from "~~/server/mails/medications-reminder";
+import { sendMedicationPushReminders } from "~~/server/utils/push-reminders";
+import { isEmailRemindersEnabled } from "~~/server/utils/email-reminders";
 import { sendEmail } from "~~/server/utils/resend";
 
 const assertEmailSent = (emailResult) => {
@@ -23,7 +25,7 @@ const assertEmailSent = (emailResult) => {
 export default defineEventHandler(async (event) => {
   const secret = getHeader(event, "x-cron-secret");
 
-  if (secret !== process.env.CRON_SECRET) {
+  if (!process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
     throw createError({ statusCode: 401, message: "Unauthorized" });
   }
 
@@ -32,9 +34,18 @@ export default defineEventHandler(async (event) => {
   const medicationsUrl = `${process.env.CLIENT_URL}/medicaments`;
   const pets = result.map((pet) => pet);
 
+  const pushResults = await sendMedicationPushReminders(pets);
+  data.push(...pushResults);
+
   for (const pet of pets) {
     if (pet.medications.length > 0) {
       for (const owner of pet.owner) {
+        if (!owner.wantsRemindersMails) continue;
+        // Recheck each recipient so disabling the feature also stops an ongoing batch.
+        if (!(await isEmailRemindersEnabled())) {
+          data.push({ channel: "email", status: "disabled" });
+          return data;
+        }
         try {
           const emailResult = await sendEmail(
             "Notifications PetCare <contact@petcare.torefi.fr>",

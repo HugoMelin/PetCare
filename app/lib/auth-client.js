@@ -1,5 +1,7 @@
 import { createAuthClient } from "better-auth/vue";
 import { usePetStore } from "~/stores/petStore";
+import { toast } from "vue-sonner";
+import { disableDevicePush } from "~/lib/push-client";
 import { adminClient } from "better-auth/client/plugins";
 
 export const authClient = createAuthClient({
@@ -57,6 +59,14 @@ export async function signIn(email, password, rememberMe = false) {
 }
 
 export async function signOut() {
+  try {
+    await disableDevicePush();
+  } catch {
+    toast.error(
+      "Impossible de désactiver les notifications. Vérifiez votre connexion puis réessayez de vous déconnecter.",
+    );
+    return;
+  }
   const petStore = usePetStore();
   petStore.clearPetCache();
 
