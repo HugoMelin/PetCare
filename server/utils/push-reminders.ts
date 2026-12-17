@@ -20,10 +20,17 @@ export function reminderDay(now = new Date()) {
 
 export async function sendMedicationPushReminders(pets: ReminderPet[]) {
   const results: Array<{ channel: string; status: string }> = [];
-  if (!(await isPushEnabled())) return results;
+  if (!(await isPushEnabled()))
+    return [{ channel: "push", status: "disabled" }];
+  if (!pets.some((pet) => pet.medications.length))
+    return [{ channel: "push", status: "no_due_medications" }];
   const day = reminderDay();
   for (const pet of pets) {
     if (!pet.medications.length) continue;
+    if (!pet.owner.some((owner) => owner.pushSubscriptions.length)) {
+      results.push({ channel: "push", status: "no_subscriptions" });
+      continue;
+    }
     for (const owner of pet.owner) {
       for (const subscription of owner.pushSubscriptions) {
         let delivery;
@@ -37,9 +44,18 @@ export async function sendMedicationPushReminders(pets: ReminderPet[]) {
             },
           });
         } catch (error) {
-          if ((error as { code?: string }).code === "P2002") continue;
+          if ((error as { code?: string }).code === "P2002") {
+            results.push({
+              channel: "push",
+              status: "already_processed_today",
+            });
+            continue;
+          }
           // Another request may have removed an expired subscription.
-          if ((error as { code?: string }).code === "P2003") continue;
+          if ((error as { code?: string }).code === "P2003") {
+            results.push({ channel: "push", status: "subscription_removed" });
+            continue;
+          }
           console.error("Impossible de réserver un rappel push", error);
           results.push({ channel: "push", status: "reservation_failed" });
           continue;
@@ -68,6 +84,7 @@ export async function sendMedicationPushReminders(pets: ReminderPet[]) {
             await prisma.pushDelivery.deleteMany({
               where: { id: delivery.id },
             });
+            results.push({ channel: "push", status: "disabled" });
             return results;
           }
           const detail =

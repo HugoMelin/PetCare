@@ -31,6 +31,13 @@ function load(path, imports, globals = {}) {
           ...imports[name],
         };
       }
+      if (name === "~~/server/utils/email-reminders") {
+        return {
+          isEmailRemindersEnabled: async () => true,
+          requireEmailRemindersEnabled: async () => {},
+          ...imports[name],
+        };
+      }
       if (name in imports) return imports[name];
       if (name === "./featureEnabled")
         return { isFeatureEnabled: async () => ({ enabled: true }) };
@@ -572,7 +579,8 @@ test("disabled push leaves medication reservations untouched", async () => {
     },
   );
   const result = await sendMedicationPushReminders(pets);
-  assert.equal(result.length, 0);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].status, "disabled");
 });
 
 test("switching push off during a batch releases the unused reservation", async () => {
@@ -656,4 +664,244 @@ test("feature service respects missing flags and scheduled activation", async ()
   assert.equal((await isFeatureEnabled("push-notifications")).enabled, true);
   feature.enabled = false;
   assert.equal((await isFeatureEnabled("push-notifications")).enabled, false);
+});
+
+test("email feature fails closed when disabled, absent, or unavailable", async () => {
+  for (const state of [false, null, "unavailable"]) {
+    const { isEmailRemindersEnabled, requireEmailRemindersEnabled } = load(
+      "../server/utils/email-reminders.ts",
+      {
+        "./featureEnabled": {
+          isFeatureEnabled: async (key) => {
+            assert.equal(key, "email-notifications");
+            if (state === "unavailable")
+              throw new Error("database unavailable");
+            return { enabled: state || false };
+          },
+        },
+      },
+      { createError, console: { error: () => {} } },
+    );
+    assert.equal(await isEmailRemindersEnabled(), false);
+    await assert.rejects(requireEmailRemindersEnabled(), { statusCode: 503 });
+  }
+});
+
+test("email feature can be re-enabled", async () => {
+  let enabled = false;
+  const { isEmailRemindersEnabled } = load(
+    "../server/utils/email-reminders.ts",
+    {
+      "./featureEnabled": { isFeatureEnabled: async () => ({ enabled }) },
+    },
+  );
+  assert.equal(await isEmailRemindersEnabled(), false);
+  enabled = true;
+  assert.equal(await isEmailRemindersEnabled(), true);
+});
+
+function emailCron(isEnabled, owners) {
+  let mails = 0;
+  let pushes = 0;
+  let logs = 0;
+  const handler = load(
+    "../server/api/medications/notifications.get.js",
+    {
+      "~~/server/utils/medicationsNotfications": {
+        getAllMedicationsNotifications: async () => [
+          {
+            id: 1,
+            name: "Oslo",
+            medications: [
+              { id: 5, medication: "Treatment", nextDoseDate: new Date() },
+            ],
+            owner: owners,
+          },
+        ],
+        createMedicationNotificationLogs: async () => {
+          logs++;
+          return { count: 1 };
+        },
+      },
+      "~~/server/utils/push-reminders": {
+        sendMedicationPushReminders: async () => {
+          pushes++;
+          return [];
+        },
+      },
+      "~~/server/mails/medications-reminder": {
+        medicationsReminderEmail: () => "mail",
+      },
+      "~~/server/utils/resend": {
+        sendEmail: async () => {
+          mails++;
+          return {};
+        },
+      },
+      "~~/server/utils/email-reminders": { isEmailRemindersEnabled: isEnabled },
+    },
+    {
+      createError,
+      defineEventHandler: (handler) => handler,
+      getHeader: () => "secret",
+      process: {
+        env: { CRON_SECRET: "secret", CLIENT_URL: "https://example.com" },
+      },
+    },
+  ).default;
+  return { handler, counts: () => ({ mails, pushes, logs }) };
+}
+
+test("disabled email reminders do not send or log e-mails and preserve push execution", async () => {
+  const cron = emailCron(
+    async () => false,
+    [{ email: "a@example.com", wantsRemindersMails: true }],
+  );
+  await cron.handler({});
+  assert.deepEqual(cron.counts(), { mails: 0, pushes: 1, logs: 0 });
+});
+
+test("switching email off during a batch prevents the next recipient from being sent", async () => {
+  let checks = 0;
+  const cron = emailCron(
+    async () => ++checks === 1,
+    [
+      { email: "a@example.com", wantsRemindersMails: true },
+      { email: "b@example.com", wantsRemindersMails: true },
+    ],
+  );
+  await cron.handler({});
+  assert.deepEqual(cron.counts(), { mails: 1, pushes: 1, logs: 1 });
+});
+
+test("disabled email feature blocks opting in but still permits opting out", async () => {
+  for (const status of [true, false]) {
+    let updates = 0;
+    const handler = load(
+      "../server/api/users/[id]/settings/reminder-status.put.ts",
+      {
+        "~~/server/utils/auth": {
+          requireAuth: async (event) => {
+            event.context.session = { user: { id: "current" } };
+          },
+        },
+        "~~/server/utils/medicationsNotfications": {
+          updateUserReminderStatus: async () => {
+            updates++;
+          },
+        },
+        "~~/server/utils/email-reminders": {
+          requireEmailRemindersEnabled: async () => {
+            throw createError({ statusCode: 503 });
+          },
+        },
+      },
+      {
+        createError,
+        defineEventHandler: (handler) => handler,
+        getRouterParam: () => "current",
+        readBody: async () => ({ status }),
+      },
+    ).default;
+    if (status)
+      await assert.rejects(handler({ context: {} }), { statusCode: 503 });
+    else await handler({ context: {} });
+    assert.equal(updates, status ? 0 : 1);
+  }
+});
+
+test("repeated cron invocation reports deduplication rather than an empty result", async () => {
+  let sends = 0;
+  const { sendMedicationPushReminders } = reminders(async () => {
+    sends++;
+    return true;
+  });
+  const first = await sendMedicationPushReminders(pets);
+  const second = await sendMedicationPushReminders(pets);
+  assert.equal(sends, 2);
+  assert.ok(first.every((entry) => entry.status === "accepted"));
+  assert.equal(second.length, 2);
+  assert.ok(
+    second.every((entry) => entry.status === "already_processed_today"),
+  );
+});
+
+test("push reports missing subscriptions and absence of due medication", async () => {
+  const { sendMedicationPushReminders } = reminders(async () => {
+    throw new Error("must not send");
+  });
+  assert.equal(
+    (await sendMedicationPushReminders([]))[0].status,
+    "no_due_medications",
+  );
+  assert.equal(
+    (
+      await sendMedicationPushReminders([
+        { ...pets[0], owner: [{ pushSubscriptions: [] }] },
+      ])
+    )[0].status,
+    "no_subscriptions",
+  );
+});
+
+test("real push reminder flow still sends with email globally disabled", async () => {
+  let sends = 0;
+  const push = reminders(async () => {
+    sends++;
+    return true;
+  });
+  const handler = load(
+    "../server/api/medications/notifications.get.js",
+    {
+      "~~/server/utils/medicationsNotfications": {
+        getAllMedicationsNotifications: async () => [
+          {
+            ...pets[0],
+            owner: pets[0].owner.map((owner) => ({
+              ...owner,
+              wantsRemindersMails: true,
+              email: "test@example.com",
+            })),
+          },
+        ],
+      },
+      "~~/server/utils/push-reminders": {
+        sendMedicationPushReminders: push.sendMedicationPushReminders,
+      },
+      "~~/server/mails/medications-reminder": {},
+      "~~/server/utils/resend": {
+        sendEmail: async () => {
+          throw new Error("must not send email");
+        },
+      },
+      "~~/server/utils/email-reminders": {
+        isEmailRemindersEnabled: async () => false,
+      },
+    },
+    {
+      createError,
+      defineEventHandler: (handler) => handler,
+      getHeader: () => "secret",
+      process: { env: { CRON_SECRET: "secret" } },
+    },
+  ).default;
+  const first = await handler({});
+  assert.equal(sends, 2);
+  assert.equal(
+    first.filter(
+      (entry) => entry.channel === "push" && entry.status === "accepted",
+    ).length,
+    2,
+  );
+  assert.ok(
+    first.some(
+      (entry) => entry.channel === "email" && entry.status === "disabled",
+    ),
+  );
+  const second = await handler({});
+  assert.equal(sends, 2);
+  assert.equal(
+    second.filter((entry) => entry.status === "already_processed_today").length,
+    2,
+  );
 });

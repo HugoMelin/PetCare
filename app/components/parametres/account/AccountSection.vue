@@ -14,7 +14,10 @@ const props = withDefaults(
   defineProps<{ user?: { email: string; emailVerified: boolean } | null }>(),
   { user: null },
 );
-const { data: pushFeature } = await isFeatureEnabled("push-notifications");
+const [{ data: pushFeature }, { data: emailFeature }] = await Promise.all([
+  isFeatureEnabled("push-notifications"),
+  isFeatureEnabled("email-notifications"),
+]);
 const editingProfile = ref(false);
 const handleSendEmailVerification = async () => {
   if (!props.user?.email) return;
@@ -82,7 +85,7 @@ const handleSendEmailVerification = async () => {
         <p class="text-gray-900">{{ user?.email || "N/C" }}</p>
       </div>
 
-      <ReminderSection />
+      <ReminderSection v-if="emailFeature?.enabled" />
       <PushSection v-if="pushFeature?.enabled" />
 
       <AccountActions />

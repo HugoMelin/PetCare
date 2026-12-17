@@ -4,6 +4,7 @@ import {
 } from "~~/server/utils/medicationsNotfications";
 import { medicationsReminderEmail } from "~~/server/mails/medications-reminder";
 import { sendMedicationPushReminders } from "~~/server/utils/push-reminders";
+import { isEmailRemindersEnabled } from "~~/server/utils/email-reminders";
 import { sendEmail } from "~~/server/utils/resend";
 
 const assertEmailSent = (emailResult) => {
@@ -40,6 +41,11 @@ export default defineEventHandler(async (event) => {
     if (pet.medications.length > 0) {
       for (const owner of pet.owner) {
         if (!owner.wantsRemindersMails) continue;
+        // Recheck each recipient so disabling the feature also stops an ongoing batch.
+        if (!(await isEmailRemindersEnabled())) {
+          data.push({ channel: "email", status: "disabled" });
+          return data;
+        }
         try {
           const emailResult = await sendEmail(
             "Notifications PetCare <contact@petcare.torefi.fr>",
