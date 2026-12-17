@@ -1,3 +1,4 @@
+import { requireEmailRemindersEnabled } from "~~/server/utils/email-reminders";
 import { requireAuth } from "~~/server/utils/auth";
 import { updateUserReminderStatus } from "~~/server/utils/medicationsNotfications";
 
@@ -14,6 +15,13 @@ export default defineEventHandler(async (event) => {
       message: "Accès interdit",
     });
   }
+
+  if (typeof status !== "boolean")
+    throw createError({
+      statusCode: 400,
+      message: "Le statut doit être un booléen.",
+    });
+  if (status) await requireEmailRemindersEnabled();
 
   try {
     await updateUserReminderStatus(session.user.id, status);

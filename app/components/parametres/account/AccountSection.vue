@@ -8,11 +8,16 @@ import { sendEmailVerification } from "~/lib/auth-client";
 import EmailForm from "./EmailForm.vue";
 import PasswordForm from "./PasswordForm.vue";
 import ReminderSection from "./ReminderSection.vue";
+import PushSection from "./PushSection.vue";
 import AccountActions from "./AccountActions.vue";
 const props = withDefaults(
   defineProps<{ user?: { email: string; emailVerified: boolean } | null }>(),
   { user: null },
 );
+const [{ data: pushFeature }, { data: emailFeature }] = await Promise.all([
+  isFeatureEnabled("push-notifications"),
+  isFeatureEnabled("email-notifications"),
+]);
 const editingProfile = ref(false);
 const handleSendEmailVerification = async () => {
   if (!props.user?.email) return;
@@ -80,7 +85,8 @@ const handleSendEmailVerification = async () => {
         <p class="text-gray-900">{{ user?.email || "N/C" }}</p>
       </div>
 
-      <ReminderSection />
+      <ReminderSection v-if="emailFeature?.enabled" />
+      <PushSection v-if="pushFeature?.enabled" />
 
       <AccountActions />
     </template>

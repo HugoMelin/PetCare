@@ -1,4 +1,3 @@
-
 generator client {
   provider = "prisma-client"
   output   = "../generated/prisma"
@@ -59,18 +58,19 @@ model MedicationNotification {
 }
 
 model User {
-  id                  String    @id
+  id                  String             @id
   name                String
   email               String
-  emailVerified       Boolean   @default(false)
+  emailVerified       Boolean            @default(false)
   image               String?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
-  wantsRemindersMails Boolean   @default(true)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  wantsRemindersMails Boolean            @default(true)
+  pushSubscriptions   PushSubscription[]
   sessions            Session[]
   accounts            Account[]
   petsCreated         Pet[]
-  petsOwned           Pet[]     @relation("PetOwners")
+  petsOwned           Pet[]              @relation("PetOwners")
 
   role       String?
   banned     Boolean?  @default(false)
@@ -142,4 +142,34 @@ model Feature {
   updatedAt   DateTime  @updatedAt
 
   @@map("feature")
+}
+
+model PushSubscription {
+  id           String         @id @default(cuid())
+  userId       String
+  endpoint     String         @db.Text
+  endpointHash String         @unique @db.Char(64)
+  p256dh       String         @db.VarChar(128)
+  auth         String         @db.VarChar(64)
+  lastTestAt   DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries   PushDelivery[]
+
+  @@index([userId])
+}
+
+model PushDelivery {
+  id             String           @id @default(cuid())
+  subscriptionId String
+  petId          Int
+  day            String           @db.Char(10)
+  medicationIds  Json
+  status         String           @default("pending")
+  error          String?          @db.Text
+  createdAt      DateTime         @default(now())
+  subscription   PushSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriptionId, petId, day])
 }

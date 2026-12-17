@@ -33,13 +33,12 @@ export const getAllMedicationsNotifications = async () => {
     },
     include: {
       owner: {
-        where: {
-          wantsRemindersMails: true,
-        },
         select: {
           id: true,
           name: true,
           email: true,
+          wantsRemindersMails: true,
+          pushSubscriptions: true,
         },
       },
       medications: {
