@@ -1,5 +1,6 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const packageJson = JSON.parse(
   readFileSync(new URL("./package.json", import.meta.url), "utf-8"),
@@ -9,8 +10,11 @@ export default defineNuxtConfig({
   compatibilityDate: "2025-07-15",
   devtools: { enabled: true },
   runtimeConfig: {
+    vapidPrivateKey: "",
+    vapidSubject: "",
     public: {
       appVersion: packageJson.version,
+      vapidPublicKey: "",
     },
   },
   modules: [
@@ -68,6 +72,12 @@ export default defineNuxtConfig({
   },
   pwa: {
     registerType: "autoUpdate",
+    strategies: "injectManifest",
+    srcDir: fileURLToPath(new URL("./app", import.meta.url)),
+    filename: "sw.ts",
+    injectManifest: {
+      globPatterns: ["**/*.{js,css,html,png,ico,json}"],
+    },
     devOptions: {
       enabled: true,
       type: "module",
@@ -96,6 +106,5 @@ export default defineNuxtConfig({
         },
       ],
     },
-    workbox: {},
   },
 });

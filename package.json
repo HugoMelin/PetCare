@@ -16,7 +16,8 @@
     "lint:fix": "eslint --ext .js,.ts,.vue . --fix",
     "format": "prettier --check .",
     "format:fix": "prettier --write .",
-    "fix": "npm run lint:fix && npm run format:fix"
+    "fix": "npm run lint:fix && npm run format:fix",
+    "test:push": "node --test tests/push.test.mjs"
   },
   "dependencies": {
     "@lucide/vue": "^1.57.0",
@@ -46,16 +47,21 @@
     "vue": "^3.5.25",
     "vue-chartjs": "^5.3.3",
     "vue-router": "^4.6.3",
-    "vue-sonner": "^2.0.9"
+    "vue-sonner": "^2.0.9",
+    "web-push": "^4.0.0",
+    "workbox-core": "^7.4.1",
+    "workbox-precaching": "^7.4.1"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^24.10.1",
+    "@types/web-push": "^3.6.4",
     "baseline-browser-mapping": "^2.10.8",
     "eslint": "^10.11.0",
     "eslint-config-prettier": "^10.1.8",
     "prettier": "^3.7.4",
-    "prisma": "^7.8.0"
+    "prisma": "^7.8.0",
+    "typescript": "^6.0.3"
   },
   "overrides": {
     "@hono/node-server": "^1.19.13",

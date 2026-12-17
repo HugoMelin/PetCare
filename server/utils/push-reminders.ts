@@ -1,0 +1,78 @@
+import { prisma } from "./prisma";
+import { sendPush } from "./push";
+
+type Subscription = Parameters<typeof sendPush>[0];
+type ReminderPet = {
+  id: number;
+  name: string;
+  medications: Array<{ id: number }>;
+  owner: Array<{ pushSubscriptions: Subscription[] }>;
+};
+
+export function reminderDay(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Paris",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+export async function sendMedicationPushReminders(pets: ReminderPet[]) {
+  const results: Array<{ channel: string; status: string }> = [];
+  const day = reminderDay();
+  for (const pet of pets) {
+    if (!pet.medications.length) continue;
+    for (const owner of pet.owner) {
+      for (const subscription of owner.pushSubscriptions) {
+        let delivery;
+        try {
+          delivery = await prisma.pushDelivery.create({
+            data: {
+              subscriptionId: subscription.id,
+              petId: pet.id,
+              day,
+              medicationIds: pet.medications.map((medication) => medication.id),
+            },
+          });
+        } catch (error) {
+          if ((error as { code?: string }).code === "P2002") continue;
+          // Another request may have removed an expired subscription.
+          if ((error as { code?: string }).code === "P2003") continue;
+          console.error("Impossible de réserver un rappel push", error);
+          results.push({ channel: "push", status: "reservation_failed" });
+          continue;
+        }
+        try {
+          const sent = await sendPush(
+            subscription,
+            `Un rappel de médicament pour ${pet.name} vous attend dans PetCare.`,
+          );
+          // Expired subscriptions and their delivery records have been deleted.
+          if (sent)
+            await prisma.pushDelivery.updateMany({
+              where: { id: delivery.id },
+              data: { status: "accepted" },
+            });
+          results.push({
+            channel: "push",
+            status: sent ? "accepted" : "expired",
+          });
+        } catch (error) {
+          const detail =
+            error instanceof Error ? error.message : "Erreur inconnue";
+          await prisma.pushDelivery
+            .updateMany({
+              where: { id: delivery.id },
+              data: { status: "failed", error: detail.slice(0, 1000) },
+            })
+            .catch(() =>
+              console.error("Impossible de journaliser un échec push"),
+            );
+          results.push({ channel: "push", status: "failed" });
+        }
+      }
+    }
+  }
+  return results;
+}

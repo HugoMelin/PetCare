@@ -8,6 +8,7 @@ import { sendEmailVerification } from "~/lib/auth-client";
 import EmailForm from "./EmailForm.vue";
 import PasswordForm from "./PasswordForm.vue";
 import ReminderSection from "./ReminderSection.vue";
+import PushSection from "./PushSection.vue";
 import AccountActions from "./AccountActions.vue";
 const props = withDefaults(
   defineProps<{ user?: { email: string; emailVerified: boolean } | null }>(),
@@ -81,6 +82,7 @@ const handleSendEmailVerification = async () => {
       </div>
 
       <ReminderSection />
+      <PushSection />
 
       <AccountActions />
     </template>

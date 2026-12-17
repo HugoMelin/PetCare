@@ -73,3 +73,29 @@ bun run preview
 ```
 
 Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
+
+## Notifications push
+
+Les rappels push sont activables par appareil dans **Paramètres → Mon compte** et indépendants des e-mails. Sur iPhone/iPad, utiliser iOS/iPadOS 16.4 ou ultérieur et ajouter la PWA à l’écran d’accueil avant de l’ouvrir depuis son icône. HTTPS est requis hors localhost.
+
+### Configuration et déploiement
+
+1. Installer les dépendances (`npm ci`), puis générer une paire de clés avec `npx web-push generate-vapid-keys`. Conserver cette paire : la remplacer invalide les abonnements existants.
+2. Configurer `NUXT_PUBLIC_VAPID_PUBLIC_KEY`, `NUXT_VAPID_PRIVATE_KEY` et `NUXT_VAPID_SUBJECT` (une adresse `mailto:` réelle) dans l’environnement Nuxt. La clé publique doit aussi être disponible au build pour les sorties prérendues. Ne jamais exposer la clé privée au client. Utiliser des paires distinctes en validation et en production.
+3. Appliquer la migration avec `npx prisma migrate deploy`, générer Prisma et déployer le build Nuxt. Transmettre les variables au conteneur de l’application dans la configuration Docker du VPS.
+4. Conserver l’appel serveur existant à `GET /api/medications/notifications`, avec l’en-tête `x-cron-secret` correspondant à `CRON_SECRET`. Planifier un appel quotidien sur le VPS ; les push partent lors de cet appel, sans ordonnanceur dans le navigateur. Les échéances des médicaments restent celles du sélecteur existant (J−7 et retards).
+5. Sur l’environnement HTTPS de validation, mettre à jour une PWA déjà installée, activer les notifications, envoyer un test puis vérifier la réception PWA fermée et l’ouverture de `/medicaments`. Répéter sur Android et iPhone avant production.
+
+### Comportement et diagnostic
+
+- Un abonnement actif vaut activation des rappels sur cet appareil. La désactivation et la déconnexion retirent cet abonnement côté serveur. Si ce retrait échoue, la déconnexion est interrompue : réessayer avec une connexion réseau pour ne pas laisser l’ancien compte associé. Les notifications déjà transmises peuvent encore être affichées.
+- Les abonnements d’un compte sont supprimés avec celui-ci. Un endpoint associé à un autre compte est refusé : se reconnecter à l’ancien compte et désactiver les notifications avant d’activer le nouveau.
+- Un journal `PushDelivery` réserve atomiquement un envoi par abonnement, animal et journée en `Europe/Paris`, avec les identifiants des médicaments concernés. `accepted` signifie accepté par le service push, sans preuve de réception sur le téléphone. `failed` indique un échec ; `pending` peut indiquer une interruption du processus. Aucun nouvel essai automatique le même jour afin d’éviter des notifications en double après une réponse réseau ambiguë.
+- Les réponses 404/410 suppriment l’abonnement expiré et ses journaux. Réactiver les notifications depuis les paramètres. Les autres échecs n’interrompent pas les e-mails ni les autres appareils. Les tests sont limités à un par minute et par abonnement, avec un compte à rebours visible et un en-tête `Retry-After` sur les réponses 429. Un échec du fournisseur lors du test retourne une erreur 502 explicite.
+- Le bouton **Vérifier l’affichage** demande une notification locale via le service worker, sans contacter le service push. Si elle reste invisible, vérifier les réglages de notifications du navigateur et du système (bannières, mode Ne pas déranger et restrictions pendant le partage d’écran). Si elle apparaît mais pas le test push, vérifier la réception push et le service worker.
+- Si aucune notification n’arrive : vérifier les variables VAPID, l’installation iOS, les autorisations du système et du navigateur, la connectivité et les journaux `PushDelivery`. La livraison immédiate n’est pas garantie ; le TTL d’envoi est d’une heure.
+- Le serveur accepte uniquement les endpoints HTTPS des services push connus (Google, Mozilla, Apple et Windows). Ajouter explicitement un fournisseur si un navigateur utilise un autre service.
+
+### Vérifications fonctionnelles
+
+Vérifier e-mail seul, push seul, les deux et aucun ; deux appareils sur le même compte ; refus puis réactivation système ; désactivation ; déconnexion et changement de compte ; suppression de compte ; endpoint expiré ; échec d’un fournisseur ; appels concurrents du cron ; limites J−7/retard et journée parisienne. Les tests automatisés push se lancent avec `npm run test:push`.
