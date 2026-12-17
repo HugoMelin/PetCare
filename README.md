@@ -98,6 +98,42 @@ La clé `email-notifications`, disponible dans **Administration → Fonctionnali
 
 La désactivation masque le réglage e-mail après rechargement des paramètres, empêche une nouvelle activation individuelle et arrête le cron avant le prochain destinataire. Les push continuent selon leur propre fonctionnalité. Les préférences individuelles sont conservées pour une réactivation ultérieure, et un utilisateur peut toujours se désabonner via l’API. Les e-mails d’authentification, de réinitialisation du mot de passe et de sécurité ne sont pas concernés. Un e-mail déjà transmis au fournisseur peut encore être livré.
 
+### Envoyer une notification depuis le serveur
+
+Depuis une route API, un utilitaire ou une tâche serveur :
+
+```ts
+import { sendUserPush } from "~~/server/utils/push";
+
+const results = await sendUserPush(userId, {
+  title: "PetCare — Suivi du poids",
+  body: "Une nouvelle pesée est disponible.",
+  url: "/poids",
+});
+```
+
+`sendUserPush` cible tous les appareils abonnés de cet utilisateur et retourne un résultat par abonnement (`accepted`, `expired` ou `failed`). Sans appareil abonné, le résultat est un tableau vide. La fonctionnalité `push-notifications` est toujours vérifiée ; sa désactivation produit une erreur 503. Les échecs d’un appareil ne bloquent pas les autres et les abonnements expirés sont supprimés.
+
+Pour diffuser à tous les utilisateurs ayant des appareils abonnés :
+
+```ts
+import { sendAllUsersPush } from "~~/server/utils/push";
+
+const results = await sendAllUsersPush({
+  title: "PetCare — Nouveautés",
+  body: "Découvrez les dernières améliorations de l’application.",
+  url: "/",
+});
+```
+
+La diffusion parcourt les abonnements par lots de 100 et retourne les mêmes résultats par appareil. Plusieurs appareils d’un même utilisateur reçoivent chacun la notification. Les appareils expirés sont supprimés sans interrompre les autres envois ; l’interrupteur `push-notifications` peut arrêter une diffusion en cours. Utiliser une tâche serveur pour les diffusions longues et une route réservée aux administrateurs si un déclenchement HTTP est ajouté. Chaque appel est une nouvelle diffusion : aucun renvoi automatique ni déduplication n’est ajouté.
+
+Pour un seul appareil, utiliser `sendPush(subscription, { title, body, url })`. Le titre par défaut est `PetCare`, et la destination par défaut est `/`. Seuls les chemins internes sont acceptés, avec leurs paramètres et fragments ; une destination externe revient à la page par défaut. Les anciens appels `sendPush(subscription, "message")` restent compatibles et ouvrent `/medicaments`.
+
+Ces fonctions sont réservées au serveur, où se trouve la clé VAPID privée. Depuis un composant Vue, appeler une route métier authentifiée qui déduit le destinataire de la session ou vérifie ses droits ; ne pas exposer une route permettant d’envoyer librement à un identifiant utilisateur. La déduplication quotidienne reste propre aux rappels de médicaments ; les appels génériques ne sont pas dédupliqués automatiquement.
+
+Après modification du service worker, reconstruire et redéployer la PWA pour activer les nouvelles destinations. Les anciens messages sans URL continuent d’ouvrir `/medicaments`. Les notifications de test ouvrent `/parametres`.
+
 ### Comportement et diagnostic
 
 - Un abonnement actif vaut activation des rappels sur cet appareil. La désactivation et la déconnexion retirent cet abonnement côté serveur. Si ce retrait échoue, la déconnexion est interrompue : réessayer avec une connexion réseau pour ne pas laisser l’ancien compte associé. Les notifications déjà transmises peuvent encore être affichées.

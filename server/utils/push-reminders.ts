@@ -61,10 +61,11 @@ export async function sendMedicationPushReminders(pets: ReminderPet[]) {
           continue;
         }
         try {
-          const sent = await sendPush(
-            subscription,
-            `Un rappel de médicament pour ${pet.name} vous attend dans PetCare.`,
-          );
+          const sent = await sendPush(subscription, {
+            title: "PetCare — Rappel médicament",
+            body: `Un rappel de médicament pour ${pet.name} vous attend dans PetCare.`,
+            url: "/medicaments",
+          });
           // Expired subscriptions and their delivery records have been deleted.
           if (sent)
             await prisma.pushDelivery.updateMany({

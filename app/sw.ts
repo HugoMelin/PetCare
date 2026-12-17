@@ -1,6 +1,10 @@
 /// <reference lib="webworker" />
 import { cleanupOutdatedCaches, precacheAndRoute } from "workbox-precaching";
 import { clientsClaim } from "workbox-core";
+import {
+  normalizePushNotification,
+  pushNotificationPath,
+} from "../shared/utils/push-notification";
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<{ url: string; revision: string | null }>;
@@ -10,17 +14,18 @@ cleanupOutdatedCaches();
 self.skipWaiting();
 clientsClaim();
 self.addEventListener("push", (event) => {
-  let body = "Un rappel de médicament vous attend dans PetCare.";
+  let payload: unknown;
   try {
-    body = event.data?.json()?.body || body;
+    payload = event.data?.json();
   } catch {
-    /* Use the default message. */
+    // Older or malformed payloads keep a safe default notification.
   }
+  const notification = normalizePushNotification(payload, "/medicaments");
   event.waitUntil(
-    self.registration.showNotification("PetCare", {
-      body,
+    self.registration.showNotification(notification.title, {
+      body: notification.body,
       icon: "/pwa-192x192.png",
-      data: { url: "/medicaments" },
+      data: { url: notification.url },
     }),
   );
 });
@@ -28,7 +33,10 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil(
     (async () => {
-      const url = new URL("/medicaments", self.location.origin).href;
+      const url = new URL(
+        pushNotificationPath(event.notification.data?.url, "/medicaments"),
+        self.location.origin,
+      ).href;
       const windows = await self.clients.matchAll({
         type: "window",
         includeUncontrolled: true,

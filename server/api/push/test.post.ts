@@ -50,10 +50,11 @@ export default defineEventHandler(async (event) => {
   }
   let accepted: boolean;
   try {
-    accepted = await sendPush(
-      subscription,
-      "Les notifications sont activées sur cet appareil.",
-    );
+    accepted = await sendPush(subscription, {
+      title: "PetCare — Test des notifications",
+      body: "Les notifications sont activées sur cet appareil.",
+      url: "/parametres",
+    });
   } catch (error) {
     if ((error as { data?: { code?: string } }).data?.code === "PUSH_DISABLED")
       throw error;

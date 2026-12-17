@@ -39,6 +39,8 @@ function load(path, imports, globals = {}) {
         };
       }
       if (name in imports) return imports[name];
+      if (name.endsWith("/shared/utils/push-notification"))
+        return load("../shared/utils/push-notification.ts", {});
       if (name === "./featureEnabled")
         return { isFeatureEnabled: async () => ({ enabled: true }) };
       return require(name);
@@ -904,4 +906,395 @@ test("real push reminder flow still sends with email globally disabled", async (
     second.filter((entry) => entry.status === "already_processed_today").length,
     2,
   );
+});
+
+test("generic push payload carries the title, body and internal destination", async () => {
+  const messages = [];
+  const { sendPush } = load(
+    "../server/utils/push.ts",
+    {
+      "./prisma": { prisma: {} },
+      "web-push": {
+        sendNotification: async (_subscription, payload) => {
+          messages.push(JSON.parse(payload));
+        },
+      },
+    },
+    {
+      createError,
+      useRuntimeConfig: () => ({
+        public: { vapidPublicKey: "public" },
+        vapidPrivateKey: "private",
+        vapidSubject: "mailto:a@example.com",
+      }),
+    },
+  );
+  const subscription = {
+    id: "device",
+    endpoint: "https://fcm.googleapis.com/a",
+    p256dh: "key",
+    auth: "auth",
+  };
+  await sendPush(subscription, {
+    title: "Weight update",
+    body: "New entry",
+    url: "/poids?petId=1#history",
+  });
+  assert.deepEqual(messages[0], {
+    title: "Weight update",
+    body: "New entry",
+    url: "/poids?petId=1#history",
+  });
+  await sendPush(subscription, { body: "Hello", url: "https://evil.example/" });
+  assert.deepEqual(messages[1], { title: "PetCare", body: "Hello", url: "/" });
+  await sendPush(subscription, "Legacy reminder");
+  assert.equal(messages[2].url, "/medicaments");
+});
+
+test("user push targets only their devices and isolates transport errors", async () => {
+  const deleted = [];
+  const { sendUserPush } = load(
+    "../server/utils/push.ts",
+    {
+      "./prisma": {
+        prisma: {
+          pushSubscription: {
+            findMany: async ({ where }) => {
+              assert.equal(where.userId, "recipient");
+              return ["ok", "expired", "failed"].map((id) => ({
+                id,
+                endpoint: `https://fcm.googleapis.com/${id}`,
+                p256dh: "key",
+                auth: "auth",
+              }));
+            },
+            deleteMany: async ({ where }) => {
+              deleted.push(where.id);
+            },
+          },
+        },
+      },
+      "web-push": {
+        sendNotification: async (subscription) => {
+          if (subscription.endpoint.endsWith("expired"))
+            throw Object.assign(new Error("expired"), { statusCode: 410 });
+          if (subscription.endpoint.endsWith("failed"))
+            throw Object.assign(new Error("unavailable"), { statusCode: 503 });
+        },
+      },
+    },
+    {
+      createError,
+      useRuntimeConfig: () => ({
+        public: { vapidPublicKey: "public" },
+        vapidPrivateKey: "private",
+        vapidSubject: "mailto:a@example.com",
+      }),
+      console: { error: () => {} },
+    },
+  );
+  const results = await sendUserPush("recipient", {
+    body: "Hello",
+    url: "/poids",
+  });
+  assert.deepEqual(
+    Array.from(results, (result) => result.status),
+    ["accepted", "expired", "failed"],
+  );
+  assert.deepEqual(deleted, ["expired"]);
+});
+
+test("user push with no subscriptions returns no deliveries, disabled feature prevents lookup", async () => {
+  let enabled = true;
+  let lookups = 0;
+  const { sendUserPush } = load(
+    "../server/utils/push.ts",
+    {
+      "./featureEnabled": { isFeatureEnabled: async () => ({ enabled }) },
+      "./prisma": {
+        prisma: {
+          pushSubscription: {
+            findMany: async () => {
+              lookups++;
+              return [];
+            },
+          },
+        },
+      },
+      "web-push": {},
+    },
+    { createError },
+  );
+  assert.equal((await sendUserPush("recipient", { body: "Hello" })).length, 0);
+  enabled = false;
+  await assert.rejects(sendUserPush("recipient", { body: "Hello" }), {
+    statusCode: 503,
+  });
+  assert.equal(lookups, 1);
+});
+
+test("notification destinations reject external, protocol-relative and malformed paths", () => {
+  const { pushNotificationPath, normalizePushNotification } = load(
+    "../shared/utils/push-notification.ts",
+    {},
+  );
+  for (const url of [
+    "https://evil.example/",
+    "//evil.example/",
+    "/\\evil.example/",
+    "javascript:alert(1)",
+    "relative",
+    null,
+    42,
+  ])
+    assert.equal(pushNotificationPath(url), "/");
+  assert.equal(
+    pushNotificationPath("/poids?petId=1#history"),
+    "/poids?petId=1#history",
+  );
+  assert.equal(
+    normalizePushNotification(null, "/medicaments").url,
+    "/medicaments",
+  );
+});
+
+function worker(
+  clients = { matchAll: async () => [], openWindow: async () => {} },
+) {
+  const listeners = {};
+  const shown = [];
+  const self = {
+    __WB_MANIFEST: [],
+    location: { origin: "https://petcare.example" },
+    skipWaiting: () => {},
+    clients,
+    registration: {
+      showNotification: async (title, options) => {
+        shown.push({ title, ...options });
+      },
+    },
+    addEventListener: (name, handler) => {
+      listeners[name] = handler;
+    },
+  };
+  load(
+    "../app/sw.ts",
+    {
+      "workbox-precaching": {
+        precacheAndRoute: () => {},
+        cleanupOutdatedCaches: () => {},
+      },
+      "workbox-core": { clientsClaim: () => {} },
+    },
+    { self },
+  );
+  return { listeners, shown };
+}
+
+test("worker renders generic notifications and preserves legacy or invalid payload fallback", async () => {
+  const { listeners, shown } = worker();
+  for (const json of [
+    () => ({ title: "Weight", body: "Entry", url: "/poids" }),
+    () => ({ body: "Old reminder" }),
+    () => {
+      throw new Error("invalid JSON");
+    },
+  ]) {
+    let pending;
+    listeners.push({
+      data: { json },
+      waitUntil: (promise) => {
+        pending = promise;
+      },
+    });
+    await pending;
+  }
+  assert.equal(shown[0].title, "Weight");
+  assert.equal(shown[0].data.url, "/poids");
+  assert.equal(shown[1].data.url, "/medicaments");
+  assert.equal(shown[2].title, "PetCare");
+});
+
+test("notification click navigates an existing window or opens a safe application page", async () => {
+  const navigated = [];
+  const opened = [];
+  let focused = 0;
+  for (const existing of [true, false]) {
+    const { listeners } = worker({
+      matchAll: async () =>
+        existing
+          ? [
+              {
+                url: "https://petcare.example/",
+                navigate: async (url) => {
+                  navigated.push(url);
+                },
+                focus: async () => {
+                  focused++;
+                },
+              },
+            ]
+          : [],
+      openWindow: async (url) => {
+        opened.push(url);
+      },
+    });
+    let pending;
+    listeners.notificationclick({
+      notification: {
+        close: () => {},
+        data: { url: existing ? "/poids?petId=1" : "https://evil.example/" },
+      },
+      waitUntil: (promise) => {
+        pending = promise;
+      },
+    });
+    await pending;
+  }
+  assert.deepEqual(navigated, ["https://petcare.example/poids?petId=1"]);
+  assert.equal(focused, 1);
+  assert.deepEqual(opened, ["https://petcare.example/medicaments"]);
+});
+
+test("broadcast paginates all subscribed devices without skipping deleted subscriptions", async () => {
+  const devices = Array.from({ length: 101 }, (_, index) => {
+    const id = String(index + 1).padStart(4, "0");
+    return {
+      id,
+      endpoint: `https://fcm.googleapis.com/${id}`,
+      p256dh: "key",
+      auth: "auth",
+    };
+  });
+  const requests = [];
+  const sent = [];
+  const deleted = [];
+  const { sendAllUsersPush } = load(
+    "../server/utils/push.ts",
+    {
+      "./prisma": {
+        prisma: {
+          pushSubscription: {
+            findMany: async (query) => {
+              requests.push(query);
+              assert.equal(query.take, 100);
+              assert.equal(query.orderBy.id, "asc");
+              return devices
+                .filter(
+                  (device) => !query.where || device.id > query.where.id.gt,
+                )
+                .slice(0, query.take);
+            },
+            deleteMany: async ({ where }) => {
+              deleted.push(where.id);
+            },
+          },
+        },
+      },
+      "web-push": {
+        sendNotification: async (device, payload) => {
+          assert.equal(JSON.parse(payload).url, "/poids");
+          sent.push(device.endpoint);
+          if (device.endpoint.endsWith("0100"))
+            throw Object.assign(new Error("expired cursor device"), {
+              statusCode: 410,
+            });
+          if (device.endpoint.endsWith("0002"))
+            throw Object.assign(new Error("unavailable"), { statusCode: 503 });
+        },
+      },
+    },
+    {
+      createError,
+      useRuntimeConfig: () => ({
+        public: { vapidPublicKey: "public" },
+        vapidPrivateKey: "private",
+        vapidSubject: "mailto:a@example.com",
+      }),
+      console: { error: () => {} },
+    },
+  );
+  const results = await sendAllUsersPush({
+    title: "News",
+    body: "Update",
+    url: "/poids",
+  });
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].where.id.gt, "0100");
+  assert.equal(sent.length, 101);
+  assert.equal(new Set(sent).size, 101);
+  assert.equal(
+    results.filter((entry) => entry.status === "accepted").length,
+    99,
+  );
+  assert.equal(results.filter((entry) => entry.status === "expired").length, 1);
+  assert.equal(results.filter((entry) => entry.status === "failed").length, 1);
+  assert.deepEqual(deleted, ["0100"]);
+});
+
+test("broadcast returns an empty result without subscribers and blocks lookup while disabled", async () => {
+  let enabled = true;
+  let lookups = 0;
+  const { sendAllUsersPush } = load(
+    "../server/utils/push.ts",
+    {
+      "./featureEnabled": { isFeatureEnabled: async () => ({ enabled }) },
+      "./prisma": {
+        prisma: {
+          pushSubscription: {
+            findMany: async () => {
+              lookups++;
+              return [];
+            },
+          },
+        },
+      },
+      "web-push": {},
+    },
+    { createError },
+  );
+  assert.equal((await sendAllUsersPush({ body: "News" })).length, 0);
+  enabled = false;
+  await assert.rejects(sendAllUsersPush({ body: "News" }), { statusCode: 503 });
+  assert.equal(lookups, 1);
+});
+
+test("disabling the feature stops a broadcast before the next device", async () => {
+  let enabled = true;
+  let sent = 0;
+  const { sendAllUsersPush } = load(
+    "../server/utils/push.ts",
+    {
+      "./featureEnabled": { isFeatureEnabled: async () => ({ enabled }) },
+      "./prisma": {
+        prisma: {
+          pushSubscription: {
+            findMany: async () =>
+              ["a", "b"].map((id) => ({
+                id,
+                endpoint: `https://fcm.googleapis.com/${id}`,
+                p256dh: "key",
+                auth: "auth",
+              })),
+          },
+        },
+      },
+      "web-push": {
+        sendNotification: async () => {
+          sent++;
+          enabled = false;
+        },
+      },
+    },
+    {
+      createError,
+      useRuntimeConfig: () => ({
+        public: { vapidPublicKey: "public" },
+        vapidPrivateKey: "private",
+        vapidSubject: "mailto:a@example.com",
+      }),
+    },
+  );
+  await assert.rejects(sendAllUsersPush({ body: "News" }), { statusCode: 503 });
+  assert.equal(sent, 1);
 });

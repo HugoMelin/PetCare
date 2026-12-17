@@ -2,6 +2,21 @@ import { createHash } from "node:crypto";
 import * as webpush from "web-push";
 import { prisma } from "./prisma";
 import { isFeatureEnabled } from "./featureEnabled";
+import {
+  normalizePushNotification,
+  type PushNotification,
+} from "../../shared/utils/push-notification";
+
+export type PushDevice = {
+  id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+};
+export type PushSendResult = {
+  subscriptionId: string;
+  status: "accepted" | "expired" | "failed";
+};
 
 export async function isPushEnabled() {
   try {
@@ -79,8 +94,8 @@ export function validateSubscription(body: unknown) {
 }
 
 export async function sendPush(
-  subscription: { id: string; endpoint: string; p256dh: string; auth: string },
-  body: string,
+  subscription: PushDevice,
+  notification: PushNotification | string,
 ) {
   await requirePushEnabled();
   const config = useRuntimeConfig();
@@ -97,7 +112,13 @@ export async function sendPush(
         endpoint: subscription.endpoint,
         keys: { p256dh: subscription.p256dh, auth: subscription.auth },
       },
-      JSON.stringify({ body }),
+      JSON.stringify(
+        normalizePushNotification(
+          typeof notification === "string"
+            ? { body: notification, url: "/medicaments" }
+            : notification,
+        ),
+      ),
       {
         vapidDetails: {
           subject: config.vapidSubject,
@@ -120,4 +141,68 @@ export async function sendPush(
     }
     throw error;
   }
+}
+
+/** Send to every opted-in device of a user. Call from trusted server code only. */
+export async function sendUserPush(
+  userId: string,
+  notification: PushNotification,
+): Promise<PushSendResult[]> {
+  await requirePushEnabled();
+  const subscriptions = await prisma.pushSubscription.findMany({
+    where: { userId },
+  });
+  return sendPushToDevices(subscriptions, notification);
+}
+
+/** Broadcast to every subscribed device. Call from trusted server/admin code only. */
+export async function sendAllUsersPush(
+  notification: PushNotification,
+): Promise<PushSendResult[]> {
+  await requirePushEnabled();
+  const results: PushSendResult[] = [];
+  const batchSize = 100;
+  let afterId: string | undefined;
+  while (true) {
+    const subscriptions = await prisma.pushSubscription.findMany({
+      where: afterId ? { id: { gt: afterId } } : undefined,
+      orderBy: { id: "asc" },
+      take: batchSize,
+      select: { id: true, endpoint: true, p256dh: true, auth: true },
+    });
+    results.push(...(await sendPushToDevices(subscriptions, notification)));
+    if (subscriptions.length < batchSize) break;
+    // Use a value-based cursor: expired subscriptions may have been deleted.
+    afterId = subscriptions[subscriptions.length - 1]!.id;
+    await requirePushEnabled();
+  }
+  return results;
+}
+
+async function sendPushToDevices(
+  subscriptions: PushDevice[],
+  notification: PushNotification,
+): Promise<PushSendResult[]> {
+  const results: PushSendResult[] = [];
+  for (const subscription of subscriptions) {
+    try {
+      const accepted = await sendPush(subscription, notification);
+      results.push({
+        subscriptionId: subscription.id,
+        status: accepted ? "accepted" : "expired",
+      });
+    } catch (error) {
+      if (
+        (error as { data?: { code?: string } }).data?.code === "PUSH_DISABLED"
+      )
+        throw error;
+      console.error("Échec d’envoi d’une notification push", {
+        subscriptionId: subscription.id,
+        providerStatus:
+          (error as { statusCode?: number }).statusCode || "unavailable",
+      });
+      results.push({ subscriptionId: subscription.id, status: "failed" });
+    }
+  }
+  return results;
 }
