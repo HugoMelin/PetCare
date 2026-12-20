@@ -34,14 +34,15 @@ model WeightEntry {
 }
 
 model Medication {
-  id            Int                      @id @default(autoincrement())
-  petId         Int
-  medication    String
-  lastDoseDate  DateTime
-  frequencyDays Int
-  nextDoseDate  DateTime
-  pet           Pet                      @relation(fields: [petId], references: [id], onDelete: Cascade)
-  notifications MedicationNotification[]
+  id                  Int                            @id @default(autoincrement())
+  petId               Int
+  medication          String
+  lastDoseDate        DateTime
+  frequencyDays       Int
+  nextDoseDate        DateTime
+  pet                 Pet                            @relation(fields: [petId], references: [id], onDelete: Cascade)
+  reminderPreferences MedicationReminderPreference[]
+  notifications       MedicationNotification[]
 
   @@index([petId], map: "Medication_petId_fkey")
 }
@@ -58,19 +59,20 @@ model MedicationNotification {
 }
 
 model User {
-  id                  String             @id
+  id                  String                         @id
   name                String
   email               String
-  emailVerified       Boolean            @default(false)
+  emailVerified       Boolean                        @default(false)
   image               String?
-  createdAt           DateTime           @default(now())
-  updatedAt           DateTime           @updatedAt
-  wantsRemindersMails Boolean            @default(true)
+  createdAt           DateTime                       @default(now())
+  updatedAt           DateTime                       @updatedAt
+  wantsRemindersMails Boolean                        @default(true)
+  reminderPreferences MedicationReminderPreference[]
   pushSubscriptions   PushSubscription[]
   sessions            Session[]
   accounts            Account[]
   petsCreated         Pet[]
-  petsOwned           Pet[]              @relation("PetOwners")
+  petsOwned           Pet[]                          @relation("PetOwners")
 
   role       String?
   banned     Boolean?  @default(false)
@@ -172,4 +174,16 @@ model PushDelivery {
   subscription   PushSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
 
   @@unique([subscriptionId, petId, day])
+}
+
+model MedicationReminderPreference {
+  id           Int        @id @default(autoincrement())
+  userId       String
+  medicationId Int
+  daysBefore   Json
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  medication   Medication @relation(fields: [medicationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, medicationId])
+  @@index([medicationId])
 }

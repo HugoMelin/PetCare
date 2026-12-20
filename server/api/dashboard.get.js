@@ -11,7 +11,10 @@ export default defineEventHandler(async (event) => {
 
   await requirePetOwner(event.context.session.user.id, petId);
 
-  const medications = await getAllMedicationsByPetId(petId);
+  const medications = await getAllMedicationsByPetId(
+    petId,
+    event.context.session.user.id,
+  );
 
   const isMedicationLate = medications.nextDoseDate < new Date();
 

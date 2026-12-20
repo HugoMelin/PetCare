@@ -55,6 +55,7 @@ export const useMedicationStore = defineStore("medicationStore", () => {
           medication: payload.medication,
           frequencyDays: payload.frequencyDays,
           lastDoseDate: payload.lastDoseDate,
+          reminderDaysBefore: payload.reminderDaysBefore,
         }),
       });
       if (!response.ok) {
@@ -70,6 +71,7 @@ export const useMedicationStore = defineStore("medicationStore", () => {
       console.log("Medication updated:", updatedMedication);
     } catch (error) {
       console.error(error);
+      throw error;
     }
   };
 

@@ -1,12 +1,21 @@
 import { prisma } from "./prisma";
 
-export const getAllMedicationsByPetId = async (petId) => {
-  return await prisma.medication.findMany({
+export const getAllMedicationsByPetId = async (petId, userId) => {
+  if (!userId)
+    throw new Error(
+      "Un utilisateur est requis pour lire les alertes personnelles",
+    );
+  const medications = await prisma.medication.findMany({
     where: {
       petId: parseInt(petId),
     },
+    include: { reminderPreferences: { where: { userId } } },
     orderBy: { medication: "asc" },
   });
+  return medications.map(({ reminderPreferences, ...medication }) => ({
+    ...medication,
+    reminderDaysBefore: reminderPreferences[0]?.daysBefore ?? [7],
+  }));
 };
 
 export const addMedicationEntry = async (
@@ -15,6 +24,8 @@ export const addMedicationEntry = async (
   frequencyDays,
   nextDoseDate,
   date = new Date(),
+  userId,
+  reminderDaysBefore,
 ) => {
   return await prisma.medication.create({
     data: {
@@ -23,6 +34,11 @@ export const addMedicationEntry = async (
       lastDoseDate: new Date(date),
       frequencyDays: parseInt(frequencyDays),
       nextDoseDate: new Date(nextDoseDate),
+      ...(reminderDaysBefore !== undefined && {
+        reminderPreferences: {
+          create: { userId, daysBefore: reminderDaysBefore },
+        },
+      }),
     },
   });
 };
@@ -33,6 +49,8 @@ export const updateMedicationEntry = async (
   frequencyDays,
   nextDoseDate,
   date = new Date(),
+  userId,
+  reminderDaysBefore,
 ) => {
   return await prisma.medication.update({
     where: { id: parseInt(id) },
@@ -41,6 +59,17 @@ export const updateMedicationEntry = async (
       lastDoseDate: new Date(date),
       frequencyDays: parseInt(frequencyDays),
       nextDoseDate: new Date(nextDoseDate),
+      ...(reminderDaysBefore !== undefined && {
+        reminderPreferences: {
+          upsert: {
+            where: {
+              userId_medicationId: { userId, medicationId: parseInt(id) },
+            },
+            create: { userId, daysBefore: reminderDaysBefore },
+            update: { daysBefore: reminderDaysBefore },
+          },
+        },
+      }),
     },
   });
 };

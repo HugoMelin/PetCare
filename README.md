@@ -83,7 +83,7 @@ Les rappels push sont activables par appareil dans **Paramètres → Mon compte*
 1. Installer les dépendances (`npm ci`), puis générer une paire de clés avec `npx web-push generate-vapid-keys`. Conserver cette paire : la remplacer invalide les abonnements existants.
 2. Configurer `NUXT_PUBLIC_VAPID_PUBLIC_KEY`, `NUXT_VAPID_PRIVATE_KEY` et `NUXT_VAPID_SUBJECT` (une adresse `mailto:` réelle) dans l’environnement Nuxt. La clé publique doit aussi être disponible au build pour les sorties prérendues. Ne jamais exposer la clé privée au client. Utiliser des paires distinctes en validation et en production.
 3. Appliquer la migration avec `npx prisma migrate deploy`, générer Prisma et déployer le build Nuxt. Transmettre les variables au conteneur de l’application dans la configuration Docker du VPS.
-4. Conserver l’appel serveur existant à `GET /api/medications/notifications`, avec l’en-tête `x-cron-secret` correspondant à `CRON_SECRET`. Planifier un appel quotidien sur le VPS ; les push partent lors de cet appel, sans ordonnanceur dans le navigateur. Les échéances des médicaments restent celles du sélecteur existant (J−7 et retards).
+4. Conserver l’appel serveur existant à `GET /api/medications/notifications`, avec l’en-tête `x-cron-secret` correspondant à `CRON_SECRET`. Planifier un appel quotidien sur le VPS ; les push partent lors de cet appel, sans ordonnanceur dans le navigateur. Les échéances sont calculées par propriétaire selon ses alertes personnelles (J−7 par défaut), puis quotidiennement en cas de retard.
 5. Sur l’environnement HTTPS de validation, mettre à jour une PWA déjà installée, activer les notifications, envoyer un test puis vérifier la réception PWA fermée et l’ouverture de `/medicaments`. Répéter sur Android et iPhone avant production.
 
 ### Interrupteur global des notifications push
@@ -147,4 +147,16 @@ Après modification du service worker, reconstruire et redéployer la PWA pour a
 
 ### Vérifications fonctionnelles
 
-Vérifier e-mail seul, push seul, les deux et aucun ; deux appareils sur le même compte ; refus puis réactivation système ; désactivation ; déconnexion et changement de compte ; suppression de compte ; endpoint expiré ; échec d’un fournisseur ; appels concurrents du cron ; limites J−7/retard et journée parisienne. Les tests automatisés push se lancent avec `npm run test:push`.
+Vérifier e-mail seul, push seul, les deux et aucun ; deux appareils sur le même compte ; refus puis réactivation système ; désactivation ; déconnexion et changement de compte ; suppression de compte ; endpoint expiré ; échec d’un fournisseur ; appels concurrents du cron ; alertes personnelles, retards et journée parisienne. Les tests automatisés push se lancent avec `npm run test:push`.
+
+### Alertes personnelles des médicaments
+
+Dans l’édition d’un médicament, **Mes alertes avant la prise** permet à chaque propriétaire d’ajouter ou de supprimer des délais en jours. Le jour 0 correspond au jour de la prise. Les réglages s’appliquent aux push et aux e-mails, selon les canaux activés pour ce propriétaire.
+
+Sans configuration enregistrée, le délai est J−7. Une liste enregistrée remplace entièrement ce défaut : `[14, 1]` signifie J−14 et J−1, sans J−7 implicite ; une liste vide désactive les alertes anticipées. Les rappels quotidiens de retard restent actifs. Les dates sont comparées en jours calendaires Europe/Paris. Les prises et la fréquence du traitement restent communes à l’animal ; **Fait aujourd’hui** conserve les préférences personnelles.
+
+Appliquer la migration `20261220120000_add_personal_medication_reminders` avant de démarrer la nouvelle version serveur (`npx prisma migrate deploy`), puis régénérer le client Prisma lors du build. Les données existantes utilisent J−7 sans création préalable de préférences.
+
+### Interrupteur de personnalisation des alertes
+
+Dans **Administration → Fonctionnalités**, la clé `medication-reminder-customization` contrôle les alertes personnelles. La migration la crée activée sans écraser un choix existant. Désactivée, absente ou impossible à vérifier, elle masque l’édition des alertes et leurs badges après rechargement, bloque leur modification côté serveur et fait utiliser J−7 puis les retards quotidiens par le cron, pour les push et les e-mails. Les préférences restent stockées pour une réactivation. L’édition du médicament et **Fait aujourd’hui** restent disponibles. La date d’activation planifiée du flag est respectée ; un envoi déjà sélectionné par un cron en cours peut encore partir selon les délais précédents.
