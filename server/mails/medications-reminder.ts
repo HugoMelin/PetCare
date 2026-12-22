@@ -1,3 +1,5 @@
+import { parisCalendarDay } from "../../shared/utils/calendar-day";
+
 type ReminderMedication = {
   name: string;
   nextDoseDate: Date | string;
@@ -10,6 +12,7 @@ type MedicationsReminderEmailParams = {
   petName: string;
   medications: ReminderMedication | ReminderMedication[];
   medicationsUrl: string;
+  now?: Date;
 };
 
 const escapeHtml = (value: string) =>
@@ -25,10 +28,13 @@ const formatDate = (date: Date | string) =>
     day: "numeric",
     month: "long",
     year: "numeric",
+    timeZone: "Europe/Paris",
   }).format(new Date(date));
 
-const medicationStatus = (medication: ReminderMedication) => {
-  if (medication.isLate ?? new Date(medication.nextDoseDate) < new Date()) {
+const medicationStatus = (medication: ReminderMedication, now: Date) => {
+  const remaining =
+    parisCalendarDay(new Date(medication.nextDoseDate)) - parisCalendarDay(now);
+  if (medication.isLate || remaining < 0) {
     return {
       label: "En retard",
       color: "#D4183D",
@@ -37,7 +43,12 @@ const medicationStatus = (medication: ReminderMedication) => {
   }
 
   return {
-    label: "Dans 7 jours",
+    label:
+      remaining === 0
+        ? "Aujourd’hui"
+        : remaining === 1
+          ? "Demain"
+          : `Dans ${remaining} jours`,
     color: "#269394",
     background: "#E8F6F6",
   };
@@ -50,6 +61,7 @@ export function medicationsReminderEmail({
   petName,
   medications,
   medicationsUrl,
+  now = new Date(),
 }: MedicationsReminderEmailParams) {
   const medicationList = Array.isArray(medications)
     ? medications
@@ -57,7 +69,7 @@ export function medicationsReminderEmail({
 
   const medicationsHtml = medicationList
     .map((medication) => {
-      const status = medicationStatus(medication);
+      const status = medicationStatus(medication, now);
 
       return `
         <tr>
