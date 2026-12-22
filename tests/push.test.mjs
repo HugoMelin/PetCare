@@ -39,8 +39,13 @@ function load(path, imports, globals = {}) {
         };
       }
       if (name in imports) return imports[name];
+      if (name.endsWith("/medication-reminder-customization"))
+        return load("../server/utils/medication-reminder-customization.ts", {});
+
       if (name.endsWith("/shared/utils/push-notification"))
         return load("../shared/utils/push-notification.ts", {});
+      if (name.endsWith("/shared/utils/calendar-day"))
+        return load("../shared/utils/calendar-day.ts", {});
       if (name === "./featureEnabled")
         return { isFeatureEnabled: async () => ({ enabled: true }) };
       return require(name);
@@ -1297,4 +1302,339 @@ test("disabling the feature stops a broadcast before the next device", async () 
   );
   await assert.rejects(sendAllUsersPush({ body: "News" }), { statusCode: 503 });
   assert.equal(sent, 1);
+});
+
+test("personal reminder dates replace defaults and use Paris calendar days", () => {
+  const { isMedicationReminderDue: due } = load(
+    "../server/utils/medicationsNotfications.ts",
+    { "./prisma": { prisma: {} } },
+  );
+  const dose = new Date("2026-04-05T00:00:00Z");
+  assert.equal(due(dose, [14, 1], new Date("2026-03-29T10:00:00Z")), false);
+  assert.equal(due(dose, [7], new Date("2026-03-29T10:00:00Z")), true);
+  assert.equal(due(dose, [14, 1], new Date("2026-03-22T10:00:00Z")), true);
+  assert.equal(due(dose, [14, 1], new Date("2026-04-04T10:00:00Z")), true);
+  assert.equal(due(dose, [], new Date("2026-04-05T10:00:00Z")), false);
+  assert.equal(due(dose, [0], new Date("2026-04-04T22:30:00Z")), true);
+  assert.equal(due(dose, [], new Date("2026-04-05T22:30:00Z")), true);
+});
+
+test("daily selection isolates owners, replaces J-7, and preserves empty preferences", async () => {
+  const now = new Date("2026-12-20T09:00:00Z");
+  const medications = [1, 2, 3].map((id) => ({
+    id,
+    medication: `Treatment ${id}`,
+    frequencyDays: 30,
+    nextDoseDate: new Date("2026-12-27T00:00:00Z"),
+    reminderPreferences:
+      id === 1
+        ? [
+            { userId: "a", daysBefore: [14, 1] },
+            { userId: "b", daysBefore: [7, 1] },
+          ]
+        : id === 2
+          ? [{ userId: "a", daysBefore: [] }]
+          : [],
+  }));
+  const { getAllMedicationsNotifications } = load(
+    "../server/utils/medicationsNotfications.ts",
+    {
+      "./prisma": {
+        prisma: {
+          pet: {
+            findMany: async () => [
+              {
+                id: 1,
+                name: "Oslo",
+                owner: [{ id: "a" }, { id: "b" }],
+                medications,
+              },
+            ],
+          },
+        },
+      },
+    },
+  );
+  const result = await getAllMedicationsNotifications(now);
+  assert.deepEqual(
+    JSON.parse(
+      JSON.stringify(
+        result.map((pet) => ({
+          owner: pet.owner[0].id,
+          medications: pet.medications.map((med) => med.id),
+        })),
+      ),
+    ),
+    [
+      { owner: "a", medications: [3] },
+      { owner: "b", medications: [1, 2, 3] },
+    ],
+  );
+  assert.equal("reminderPreferences" in result[0].medications[0], false);
+});
+
+test("medication writes scope preferences to the session and preserve omitted settings", async () => {
+  let body;
+  let saved;
+  let preferenceKey;
+  let allowed = true;
+  const handler = load(
+    "../server/api/pets/[id]/medications/index.post.js",
+    {
+      "~~/server/utils/prisma": {
+        prisma: {
+          medication: { findFirst: async () => (allowed ? { id: 4 } : null) },
+          medicationReminderPreference: {
+            findUnique: async (args) => {
+              preferenceKey = args.where.userId_medicationId;
+              return { daysBefore: saved.at(-1) ?? [14, 1] };
+            },
+          },
+        },
+      },
+      "~~/server/utils/pets": { requirePetOwner: async () => {} },
+      "~~/server/utils/auth": { requireAuth: async () => {} },
+      "~~/server/utils/medications": {
+        updateMedicationEntry: async (...args) => {
+          saved = args;
+          return { id: 4 };
+        },
+      },
+    },
+    {
+      defineEventHandler: (fn) => fn,
+      readBody: async () => body,
+      createError,
+    },
+  ).default;
+  const event = {
+    context: { params: { id: "1" }, session: { user: { id: "me" } } },
+  };
+  body = {
+    entryId: 4,
+    medication: "Treatment",
+    frequencyDays: 30,
+    reminderDaysBefore: [1, 14, 1],
+    userId: "other",
+  };
+  const result = await handler(event);
+  assert.equal(saved[5], "me");
+  assert.equal(JSON.stringify(result.reminderDaysBefore), "[14,1]");
+  assert.equal(preferenceKey.userId, "me");
+  body.reminderDaysBefore = [];
+  assert.equal(JSON.stringify((await handler(event)).reminderDaysBefore), "[]");
+  delete body.reminderDaysBefore;
+  await handler(event);
+  assert.equal(saved[6], undefined);
+  for (const invalid of [
+    [-1],
+    [1.5],
+    ["7"],
+    null,
+    [Number.MAX_SAFE_INTEGER + 1],
+  ]) {
+    body.reminderDaysBefore = invalid;
+    await assert.rejects(handler(event), { statusCode: 400 });
+  }
+  delete body.reminderDaysBefore;
+  allowed = false;
+  await assert.rejects(handler(event), { statusCode: 404 });
+});
+
+test("medication reads require a user and expose only their resolved alert list", async () => {
+  let query;
+  const { getAllMedicationsByPetId } = load("../server/utils/medications.js", {
+    "./prisma": {
+      prisma: {
+        medication: {
+          findMany: async (args) => {
+            query = args;
+            return [
+              { id: 1, reminderPreferences: [] },
+              {
+                id: 2,
+                reminderPreferences: [{ userId: "me", daysBefore: [] }],
+              },
+              {
+                id: 3,
+                reminderPreferences: [{ userId: "me", daysBefore: [14, 1] }],
+              },
+            ];
+          },
+        },
+      },
+    },
+  });
+  await assert.rejects(getAllMedicationsByPetId(1));
+  assert.equal(query, undefined);
+  const rows = await getAllMedicationsByPetId(1, "me");
+  assert.equal(query.include.reminderPreferences.where.userId, "me");
+  assert.equal(
+    JSON.stringify(rows),
+    '[{"id":1,"reminderDaysBefore":[7]},{"id":2,"reminderDaysBefore":[]},{"id":3,"reminderDaysBefore":[14,1]}]',
+  );
+});
+
+test("customization feature fails closed and blocks preference writes", async () => {
+  for (const feature of [
+    async () => ({ enabled: false }),
+    async () => {
+      throw new Error("Unavailable");
+    },
+    async () => ({ enabled: true }),
+  ]) {
+    const service = load(
+      "../server/utils/medication-reminder-customization.ts",
+      {
+        "./featureEnabled": { isFeatureEnabled: feature },
+      },
+      { createError },
+    );
+    const enabled = await service.isMedicationReminderCustomizationEnabled();
+    if (enabled) await service.requireMedicationReminderCustomizationEnabled();
+    else
+      await assert.rejects(
+        service.requireMedicationReminderCustomizationEnabled(),
+        (error) =>
+          error.statusCode === 503 &&
+          error.data?.code === "MEDICATION_REMINDER_CUSTOMIZATION_DISABLED",
+      );
+  }
+});
+
+test("disabled customization restores J-7 even for empty preferences and keeps overdue reminders", async () => {
+  const { getAllMedicationsNotifications } = load(
+    "../server/utils/medicationsNotfications.ts",
+    {
+      "./medication-reminder-customization": {
+        isMedicationReminderCustomizationEnabled: async () => false,
+      },
+      "./prisma": {
+        prisma: {
+          pet: {
+            findMany: async () => [
+              {
+                id: 1,
+                owner: [{ id: "me" }],
+                medications: [
+                  {
+                    id: 1,
+                    nextDoseDate: new Date("2026-12-27T00:00:00Z"),
+                    reminderPreferences: [{ userId: "me", daysBefore: [] }],
+                  },
+                  {
+                    id: 2,
+                    nextDoseDate: new Date("2027-01-03T00:00:00Z"),
+                    reminderPreferences: [{ userId: "me", daysBefore: [14] }],
+                  },
+                  {
+                    id: 3,
+                    nextDoseDate: new Date("2026-12-19T00:00:00Z"),
+                    reminderPreferences: [{ userId: "me", daysBefore: [] }],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    },
+  );
+  const result = await getAllMedicationsNotifications(
+    new Date("2026-12-20T09:00:00Z"),
+  );
+  assert.equal(
+    JSON.stringify(result[0].medications.map((med) => med.id)),
+    "[1,3]",
+  );
+});
+
+test("disabled customization rejects explicit preferences but permits normal medication edits", async () => {
+  let body = {
+    medication: "Treatment",
+    frequencyDays: 30,
+    entryId: 1,
+    reminderDaysBefore: [],
+  };
+  let writes = 0;
+  const handler = load(
+    "../server/api/pets/[id]/medications/index.post.js",
+    {
+      "~~/server/utils/medication-reminder-customization": {
+        requireMedicationReminderCustomizationEnabled: async () => {
+          throw createError({ statusCode: 503 });
+        },
+      },
+      "~~/server/utils/auth": { requireAuth: async () => {} },
+      "~~/server/utils/pets": { requirePetOwner: async () => {} },
+      "~~/server/utils/prisma": {
+        prisma: {
+          medication: { findFirst: async () => ({ id: 1 }) },
+          medicationReminderPreference: {
+            findUnique: async () => ({ daysBefore: [14] }),
+          },
+        },
+      },
+      "~~/server/utils/medications": {
+        updateMedicationEntry: async (...args) => {
+          writes++;
+          assert.equal(args[6], undefined);
+          return { id: 1 };
+        },
+      },
+    },
+    { defineEventHandler: (fn) => fn, readBody: async () => body, createError },
+  ).default;
+  const event = {
+    context: { params: { id: "1" }, session: { user: { id: "me" } } },
+  };
+  await assert.rejects(handler(event), { statusCode: 503 });
+  assert.equal(writes, 0);
+  delete body.reminderDaysBefore;
+  const result = await handler(event);
+  assert.equal(writes, 1);
+  assert.equal(JSON.stringify(result.reminderDaysBefore), "[14]");
+});
+
+test("medication email labels reflect remaining Paris calendar days", () => {
+  const { medicationsReminderEmail } = load(
+    "../server/mails/medications-reminder.ts",
+    {},
+    { process: { env: { CLIENT_URL: "https://example.com" } } },
+  );
+  const render = (nextDoseDate, now, extra = {}) =>
+    medicationsReminderEmail({
+      clientName: "Hugo",
+      petName: "Oslo",
+      medications: {
+        name: "Bravecto",
+        nextDoseDate,
+        frequencyDays: 90,
+        ...extra,
+      },
+      medicationsUrl: "https://example.com/medicaments",
+      now: new Date(now),
+    });
+  for (const [dose, now, expected] of [
+    ["2026-12-26", "2026-12-22T09:00:00Z", "Dans 4 jours"],
+    ["2026-12-29", "2026-12-22T09:00:00Z", "Dans 7 jours"],
+    ["2027-01-05", "2026-12-22T09:00:00Z", "Dans 14 jours"],
+    ["2026-12-23", "2026-12-22T09:00:00Z", "Demain"],
+    ["2026-12-22", "2026-12-22T15:00:00Z", "Aujourd’hui"],
+    ["2026-12-21", "2026-12-22T09:00:00Z", "En retard"],
+    ["2026-12-23", "2026-12-22T23:30:00Z", "Aujourd’hui"],
+    ["2026-12-22", "2026-12-22T23:30:00Z", "En retard"],
+    ["2026-03-30", "2026-03-28T23:30:00Z", "Demain"],
+    ["2026-10-26", "2026-10-24T22:30:00Z", "Demain"],
+  ]) {
+    const html = render(dose, now);
+    assert.ok(html.includes(`\n                    ${expected}\n`), expected);
+    if (expected !== "Dans 7 jours") assert.ok(!html.includes("Dans 7 jours"));
+  }
+  const late = render("2026-12-21", "2026-12-22T09:00:00Z", { isLate: false });
+  assert.ok(late.includes("En retard"));
+  assert.ok(late.includes("#D4183D"));
+  const parisDate = render("2026-12-25T23:30:00Z", "2026-12-22T09:00:00Z");
+  assert.ok(parisDate.includes("26 décembre 2026"));
+  assert.ok(parisDate.includes("Dans 4 jours"));
 });

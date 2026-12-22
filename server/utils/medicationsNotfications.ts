@@ -1,36 +1,22 @@
+import { isMedicationReminderCustomizationEnabled } from "./medication-reminder-customization";
 import { prisma } from "./prisma";
+import { parisCalendarDay } from "../../shared/utils/calendar-day";
 
-export const getAllMedicationsNotifications = async () => {
-  const now = new Date();
-  const sevenDaysFromNowStart = new Date(now);
-  sevenDaysFromNowStart.setDate(sevenDaysFromNowStart.getDate() + 7);
-  sevenDaysFromNowStart.setHours(0, 0, 0, 0);
+export { parisCalendarDay };
 
-  const sevenDaysFromNowEnd = new Date(sevenDaysFromNowStart);
-  sevenDaysFromNowEnd.setDate(sevenDaysFromNowEnd.getDate() + 1);
+export const isMedicationReminderDue = (
+  nextDoseDate: Date,
+  daysBefore: number[],
+  now = new Date(),
+) => {
+  const remaining = parisCalendarDay(nextDoseDate) - parisCalendarDay(now);
+  return remaining < 0 || daysBefore.includes(remaining);
+};
 
-  const medicationNotificationFilter = {
-    OR: [
-      {
-        nextDoseDate: {
-          lt: now,
-        },
-      },
-      {
-        nextDoseDate: {
-          gte: sevenDaysFromNowStart,
-          lt: sevenDaysFromNowEnd,
-        },
-      },
-    ],
-  };
-
-  return await prisma.pet.findMany({
-    where: {
-      medications: {
-        some: medicationNotificationFilter,
-      },
-    },
+export const getAllMedicationsNotifications = async (now = new Date()) => {
+  const customizationEnabled = await isMedicationReminderCustomizationEnabled();
+  const pets = await prisma.pet.findMany({
+    where: { medications: { some: {} } },
     include: {
       owner: {
         select: {
@@ -41,11 +27,39 @@ export const getAllMedicationsNotifications = async () => {
           pushSubscriptions: true,
         },
       },
-      medications: {
-        where: medicationNotificationFilter,
-      },
+      medications: { include: { reminderPreferences: true } },
     },
   });
+
+  // Each owner's selection is independent, while senders still group by animal.
+  return pets.flatMap((pet) =>
+    pet.owner.flatMap((owner) => {
+      const medications = pet.medications
+        .filter((medication) => {
+          const preference = medication.reminderPreferences.find(
+            (entry) => entry.userId === owner.id,
+          );
+          const daysBefore =
+            customizationEnabled && preference
+              ? (preference.daysBefore as number[])
+              : [7];
+          return isMedicationReminderDue(
+            medication.nextDoseDate,
+            daysBefore,
+            now,
+          );
+        })
+        .map((medication) => ({
+          id: medication.id,
+          medication: medication.medication,
+          nextDoseDate: medication.nextDoseDate,
+          frequencyDays: medication.frequencyDays,
+        }));
+      return medications.length
+        ? [{ ...pet, owner: [owner], medications }]
+        : [];
+    }),
+  );
 };
 
 export const getUserMedicationNotifications = async (userId: string) => {

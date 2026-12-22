@@ -11,7 +11,10 @@ export default defineEventHandler(async (event) => {
 
   await requirePetOwner(event.context.session.user.id, id);
 
-  const medications = await getAllMedicationsByPetId(id);
+  const medications = await getAllMedicationsByPetId(
+    id,
+    event.context.session.user.id,
+  );
 
   return medications;
 });
