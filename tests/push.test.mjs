@@ -44,6 +44,8 @@ function load(path, imports, globals = {}) {
 
       if (name.endsWith("/shared/utils/push-notification"))
         return load("../shared/utils/push-notification.ts", {});
+      if (name.endsWith("/shared/utils/calendar-day"))
+        return load("../shared/utils/calendar-day.ts", {});
       if (name === "./featureEnabled")
         return { isFeatureEnabled: async () => ({ enabled: true }) };
       return require(name);
@@ -1592,4 +1594,47 @@ test("disabled customization rejects explicit preferences but permits normal med
   const result = await handler(event);
   assert.equal(writes, 1);
   assert.equal(JSON.stringify(result.reminderDaysBefore), "[14]");
+});
+
+test("medication email labels reflect remaining Paris calendar days", () => {
+  const { medicationsReminderEmail } = load(
+    "../server/mails/medications-reminder.ts",
+    {},
+    { process: { env: { CLIENT_URL: "https://example.com" } } },
+  );
+  const render = (nextDoseDate, now, extra = {}) =>
+    medicationsReminderEmail({
+      clientName: "Hugo",
+      petName: "Oslo",
+      medications: {
+        name: "Bravecto",
+        nextDoseDate,
+        frequencyDays: 90,
+        ...extra,
+      },
+      medicationsUrl: "https://example.com/medicaments",
+      now: new Date(now),
+    });
+  for (const [dose, now, expected] of [
+    ["2026-12-26", "2026-12-22T09:00:00Z", "Dans 4 jours"],
+    ["2026-12-29", "2026-12-22T09:00:00Z", "Dans 7 jours"],
+    ["2027-01-05", "2026-12-22T09:00:00Z", "Dans 14 jours"],
+    ["2026-12-23", "2026-12-22T09:00:00Z", "Demain"],
+    ["2026-12-22", "2026-12-22T15:00:00Z", "Aujourd’hui"],
+    ["2026-12-21", "2026-12-22T09:00:00Z", "En retard"],
+    ["2026-12-23", "2026-12-22T23:30:00Z", "Aujourd’hui"],
+    ["2026-12-22", "2026-12-22T23:30:00Z", "En retard"],
+    ["2026-03-30", "2026-03-28T23:30:00Z", "Demain"],
+    ["2026-10-26", "2026-10-24T22:30:00Z", "Demain"],
+  ]) {
+    const html = render(dose, now);
+    assert.ok(html.includes(`\n                    ${expected}\n`), expected);
+    if (expected !== "Dans 7 jours") assert.ok(!html.includes("Dans 7 jours"));
+  }
+  const late = render("2026-12-21", "2026-12-22T09:00:00Z", { isLate: false });
+  assert.ok(late.includes("En retard"));
+  assert.ok(late.includes("#D4183D"));
+  const parisDate = render("2026-12-25T23:30:00Z", "2026-12-22T09:00:00Z");
+  assert.ok(parisDate.includes("26 décembre 2026"));
+  assert.ok(parisDate.includes("Dans 4 jours"));
 });
