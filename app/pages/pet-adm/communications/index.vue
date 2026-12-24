@@ -19,13 +19,56 @@ useHead({ title: "Communications · PetCare" });
 const { data, status, error, refresh } = await useFetch<CommunicationsResponse>(
   "/api/admin/communications",
 );
-const users = computed(() => data.value?.users ?? []);
-const localHistory = ref<CommunicationRecord[]>([]);
-const history = computed(() => [
-  ...localHistory.value,
-  ...(data.value?.history ?? []),
+const [pushFeature, emailFeature] = await Promise.all([
+  isFeatureEnabled("push-notifications"),
+  isFeatureEnabled("email-notifications"),
 ]);
-const panel = ref("compose");
+const pushEnabled = computed(
+  () => !pushFeature.error.value && pushFeature.data.value?.enabled === true,
+);
+const emailEnabled = computed(
+  () => !emailFeature.error.value && emailFeature.data.value?.enabled === true,
+);
+const channelEnabled = (channel: CommunicationDraft["channels"][number]) =>
+  channel === "push" ? pushEnabled.value : emailEnabled.value;
+const users = computed(() => data.value?.users ?? []);
+const history = computed(() => data.value?.history ?? []);
+const busy = ref(false);
+const requestId = ref("");
+const draftId = ref<string>();
+const statusLabels = {
+  draft: "Brouillon",
+  queued: "En attente",
+  scheduled: "Programmé",
+  processing: "En cours",
+  completed: "Terminé",
+  partial: "Échecs partiels",
+  failed: "Échec",
+};
+let poll: ReturnType<typeof setInterval> | undefined;
+onMounted(() => {
+  poll = setInterval(() => {
+    if (!busy.value)
+      void Promise.allSettled([
+        refresh(),
+        pushFeature.refresh(),
+        emailFeature.refresh(),
+      ]);
+  }, 15000);
+});
+onUnmounted(() => clearInterval(poll));
+const route = useRoute();
+const router = useRouter();
+const panel = computed({
+  get: () => (route.query.tab === "history" ? "history" : "compose"),
+  set: (tab: string) => {
+    if (tab === panel.value) return;
+    void router.push({
+      query: { ...route.query, tab },
+      hash: route.hash,
+    });
+  },
+});
 const preview = ref("push");
 const search = ref("");
 const form = reactive<CommunicationDraft>({
@@ -33,19 +76,23 @@ const form = reactive<CommunicationDraft>({
   body: "",
   audience: "all",
   userIds: [],
-  channels: ["push", "email"],
+  channels: (["push", "email"] as const).filter(channelEnabled),
   scheduledAt: "",
+});
+watch([pushEnabled, emailEnabled], () => {
+  form.channels = form.channels.filter(channelEnabled);
 });
 const scheduled = ref(false);
 const confirming = ref(false);
 const validation = ref("");
-const filteredUsers = computed(() =>
-  users.value.filter((user) =>
-    `${user.name} ${user.email}`
-      .toLocaleLowerCase("fr")
-      .includes(search.value.trim().toLocaleLowerCase("fr")),
-  ),
-);
+const filteredUsers = computed(() => {
+  const query = search.value.trim().toLocaleLowerCase("fr");
+  if (!query) return users.value.slice(0, 20);
+
+  return users.value.filter((user) =>
+    `${user.name} ${user.email}`.toLocaleLowerCase("fr").includes(query),
+  );
+});
 const recipientCount = computed(() =>
   form.audience === "all" ? users.value.length : form.userIds.length,
 );
@@ -77,6 +124,8 @@ function validate() {
   if (!form.title.trim() || !form.body.trim())
     return "Renseignez le titre et le contenu du message.";
   if (!recipientCount.value) return "Sélectionnez au moins un utilisateur.";
+  if (form.channels.some((channel) => !channelEnabled(channel)))
+    return "Un canal sélectionné est désactivé. Vérifiez les canaux disponibles.";
   if (!form.channels.length)
     return "Sélectionnez au moins un canal de diffusion.";
   if (
@@ -92,7 +141,8 @@ function review() {
   validation.value = validate();
   if (!validation.value) confirming.value = true;
 }
-function record(draft = false) {
+async function record(draft = false) {
+  if (busy.value) return;
   if (!draft) {
     validation.value = validate();
     if (validation.value) {
@@ -100,33 +150,71 @@ function record(draft = false) {
       return;
     }
   }
-  localHistory.value.unshift({
-    ...form,
-    title: form.title.trim() || "Sans titre",
-    body: form.body.trim(),
-    userIds: form.audience === "custom" ? [...form.userIds] : [],
-    channels: [...form.channels],
-    scheduledAt: scheduled.value ? form.scheduledAt : "",
-    id: crypto.randomUUID(),
-    recipientCount: recipientCount.value,
-    status: draft ? "draft" : scheduled.value ? "scheduled" : "simulated",
-    createdAt: new Date().toISOString(),
-  });
-  confirming.value = false;
-  toast.success(
-    draft
-      ? "Brouillon conservé pour cette session."
-      : "Simulation ajoutée à l’historique. Aucun envoi réel.",
-  );
+  if (!requestId.value) requestId.value = crypto.randomUUID();
+  busy.value = true;
+  try {
+    const saved = await $fetch<{ id: string }>("/api/admin/communications", {
+      method: "POST",
+      body: {
+        ...form,
+        draft,
+        draftId: draftId.value,
+        requestId: requestId.value,
+        scheduledAt:
+          scheduled.value && form.scheduledAt
+            ? new Date(form.scheduledAt).toISOString()
+            : "",
+      },
+    });
+    requestId.value = "";
+    draftId.value = draft ? saved.id : undefined;
+    confirming.value = false;
+    toast.success(
+      draft
+        ? "Brouillon enregistré."
+        : "Communication enregistrée dans la file d’envoi.",
+    );
+    if (!draft) {
+      panel.value = "history";
+      form.title = "";
+      form.body = "";
+    }
+    await refresh();
+  } catch (error) {
+    const detail = error as {
+      data?: { message?: string };
+      statusCode?: number;
+    };
+    validation.value =
+      detail.data?.message ||
+      "Impossible d’enregistrer la communication. Réessayez.";
+    toast.error(validation.value);
+    if (detail.statusCode && detail.statusCode < 500) requestId.value = "";
+  } finally {
+    await nextTick();
+    busy.value = false;
+  }
+}
+watch(
+  () => JSON.stringify([form, scheduled.value]),
+  () => {
+    if (!busy.value) requestId.value = "";
+  },
+);
+function localDateTime(value: string) {
+  if (!value) return "";
+  const date = new Date(value);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}T${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 function restore(item: CommunicationRecord) {
+  draftId.value = item.id;
   Object.assign(form, {
     title: item.title,
     body: item.body,
     audience: item.audience,
     userIds: [...item.userIds],
-    channels: [...item.channels],
-    scheduledAt: item.scheduledAt,
+    channels: item.channels.filter(channelEnabled),
+    scheduledAt: localDateTime(item.scheduledAt),
   });
   scheduled.value = !!item.scheduledAt;
   validation.value = "";
@@ -144,17 +232,18 @@ function restore(item: CommunicationRecord) {
           Envoyez des notifications et des emails à vos utilisateurs.
         </p>
       </div>
-      <span class="pill">Mode simulation</span>
+      <span class="pill">Envois réels</span>
     </div>
-    <p class="info simulation-note">
-      Données fictives : aucun email ni aucune notification ne sera envoyé. Les
-      brouillons et simulations sont conservés jusqu’au rechargement de la page.
+    <p class="info delivery-note">
+      Les envois sont réels. Les emails sont réservés aux utilisateurs ayant
+      confirmé leur adresse et activé les communications PetCare. Les
+      notifications push nécessitent un appareil abonné.
     </p>
     <div v-if="error" role="alert" class="info">
       Impossible de charger les communications.
       <button class="underline" @click="refresh()">Réessayer</button>
     </div>
-    <p v-else-if="status === 'pending'" role="status">
+    <p v-else-if="status === 'pending' && !data" role="status">
       Chargement des communications…
     </p>
     <template v-else-if="data">
@@ -240,12 +329,24 @@ function restore(item: CommunicationRecord) {
                     <span class="user-data">
                       <strong>{{ user.name }}</strong>
                       <small>{{ user.email }}</small>
+                      <small>
+                        Email :
+                        {{ user.emailEligible ? "éligible" : "non éligible" }} ·
+                        Push : {{ user.pushEligible ? "abonné" : "non abonné" }}
+                      </small>
                     </span>
                   </label>
                   <p v-if="!filteredUsers.length" class="empty">
                     Aucun utilisateur trouvé.
                   </p>
                 </div>
+                <p
+                  v-if="!search.trim() && users.length > 20"
+                  class="field-hint"
+                >
+                  Les 20 premiers utilisateurs sont affichés. Recherchez par nom
+                  ou email pour retrouver les autres comptes.
+                </p>
                 <div class="selected-summary">
                   <span role="status">
                     {{ form.userIds.length }} utilisateur(s) sélectionné(s)
@@ -318,32 +419,58 @@ function restore(item: CommunicationRecord) {
               <fieldset>
                 <legend class="field-label">Canaux de diffusion</legend>
                 <div class="channel-options">
-                  <label class="channel-choice">
+                  <label
+                    class="channel-choice"
+                    :class="{ 'channel-disabled': !pushEnabled }"
+                  >
                     <input
                       v-model="form.channels"
                       type="checkbox"
+                      :disabled="!pushEnabled"
                       value="push"
                     />
                     <span>
                       <strong>Notification push</strong>
+                      <small v-if="!pushEnabled">
+                        Canal désactivé dans les fonctionnalités
+                      </small>
                       <small>
                         Sur les appareils avec notifications activées
                       </small>
                     </span>
                   </label>
-                  <label class="channel-choice">
+                  <label
+                    class="channel-choice"
+                    :class="{ 'channel-disabled': !emailEnabled }"
+                  >
                     <input
                       v-model="form.channels"
                       type="checkbox"
+                      :disabled="!emailEnabled"
                       value="email"
                     />
                     <span>
                       <strong>Email</strong>
+                      <small v-if="!emailEnabled">
+                        Canal désactivé dans les fonctionnalités
+                      </small>
                       <small>À l’adresse renseignée dans le compte</small>
                     </span>
                   </label>
                 </div>
               </fieldset>
+              <p
+                v-if="!pushEnabled && !emailEnabled"
+                role="status"
+                class="info"
+              >
+                Aucun canal disponible. Activez les notifications push ou email
+                dans
+                <NuxtLink to="/pet-adm/features" class="underline">
+                  les fonctionnalités
+                </NuxtLink>
+                pour envoyer une communication.
+              </p>
               <div class="stat-line" />
               <label class="toggle-row">
                 <span>
@@ -370,8 +497,8 @@ function restore(item: CommunicationRecord) {
                   class="input"
                 />
                 <p class="field-hint">
-                  Fuseau horaire de votre appareil. La programmation reste
-                  simulée.
+                  Fuseau horaire de votre appareil. Les envois programmés sont
+                  traités automatiquement lorsque le serveur fonctionne.
                 </p>
               </div>
             </div>
@@ -465,6 +592,30 @@ function restore(item: CommunicationRecord) {
                   <dd>{{ recipientCount }} compte(s)</dd>
                 </div>
                 <div class="stat-row">
+                  <dt>Éligibles email / push</dt>
+                  <dd>
+                    {{
+                      users.filter(
+                        (u) =>
+                          (form.audience === "all" ||
+                            form.userIds.includes(u.id)) &&
+                          emailEnabled &&
+                          u.emailEligible,
+                      ).length
+                    }}
+                    /
+                    {{
+                      users.filter(
+                        (u) =>
+                          (form.audience === "all" ||
+                            form.userIds.includes(u.id)) &&
+                          pushEnabled &&
+                          u.pushEligible,
+                      ).length
+                    }}
+                  </dd>
+                </div>
+                <div class="stat-row">
                   <dt>Canaux</dt>
                   <dd>{{ channels }}</dd>
                 </div>
@@ -474,9 +625,9 @@ function restore(item: CommunicationRecord) {
                 </div>
               </dl>
               <p class="info">
-                En production, la réception dépendra des préférences et des
-                coordonnées disponibles. Le nombre de comptes ne garantit pas la
-                réception sur chaque canal.
+                La réception dépend des préférences et des coordonnées
+                disponibles. Le nombre de comptes ne garantit pas la réception
+                sur chaque canal.
               </p>
               <p
                 v-if="validation"
@@ -486,10 +637,15 @@ function restore(item: CommunicationRecord) {
                 {{ validation }}
               </p>
               <div class="actions flex-wrap">
-                <Button type="button" variant="outline" @click="record(true)">
+                <Button
+                  type="button"
+                  variant="outline"
+                  :disabled="busy"
+                  @click="record(true)"
+                >
                   Enregistrer un brouillon
                 </Button>
-                <Button type="submit">
+                <Button type="submit" :disabled="busy || !form.channels.length">
                   Vérifier et {{ scheduled ? "programmer" : "envoyer" }}
                 </Button>
               </div>
@@ -502,16 +658,14 @@ function restore(item: CommunicationRecord) {
           <div>
             <h2>Historique des communications</h2>
             <p>
-              Exemples et simulations de cette session. Dates affichées à
-              l’heure de Paris.
+              Les 100 dernières communications. Dates affichées à l’heure de
+              Paris.
             </p>
           </div>
         </div>
         <div class="overflow-x-auto">
           <table class="history-table">
-            <caption class="sr-only">
-              Historique des communications simulées
-            </caption>
+            <caption class="sr-only">Historique des communications</caption>
             <thead>
               <tr>
                 <th>Communication</th>
@@ -526,6 +680,16 @@ function restore(item: CommunicationRecord) {
               <tr v-for="item in history" :key="item.id">
                 <td class="max-w-xs break-words">
                   <strong>{{ item.title }}</strong>
+                  <p
+                    v-if="item.status !== 'draft'"
+                    class="mt-1 text-xs text-gray-500"
+                  >
+                    {{ item.results.accepted }} accepté(s) ·
+                    {{ item.results.failed }} échec(s) ·
+                    {{ item.results.skipped }} ignoré(s) ·
+                    {{ item.results.pending }} en attente ·
+                    {{ item.results.unknown }} indéterminé(s)
+                  </p>
                 </td>
                 <td>
                   {{
@@ -545,15 +709,9 @@ function restore(item: CommunicationRecord) {
                 <td>
                   <span
                     class="status whitespace-nowrap"
-                    :class="{ scheduled: item.status !== 'simulated' }"
+                    :class="{ scheduled: item.status !== 'completed' }"
                   >
-                    {{
-                      item.status === "draft"
-                        ? "Brouillon"
-                        : item.status === "scheduled"
-                          ? "Programmé · simulation"
-                          : "Envoi simulé"
-                    }}
+                    {{ statusLabels[item.status] }}
                   </span>
                 </td>
                 <td class="whitespace-nowrap">
@@ -581,24 +739,42 @@ function restore(item: CommunicationRecord) {
         </div>
       </article>
     </template>
-    <Dialog v-model:open="confirming">
+    <Dialog
+      :open="confirming"
+      @update:open="
+        (value) => {
+          if (!busy) confirming = value;
+        }
+      "
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
             Confirmer {{ scheduled ? "la programmation" : "l’envoi" }}
           </DialogTitle>
           <DialogDescription>
-            Simuler la communication « {{ form.title.trim() }} » auprès de
+            Envoyer la communication « {{ form.title.trim() }} » auprès de
             {{ recipientCount }} compte(s), via {{ channels }}.
             {{ scheduleLabel }}.
           </DialogDescription>
         </DialogHeader>
+        <p v-if="validation" role="alert" class="text-sm text-red-700">
+          {{ validation }}
+        </p>
         <p class="info">
-          Simulation uniquement : aucun envoi réel ne sera effectué.
+          Cette action déclenche un envoi réel aux destinataires éligibles.
         </p>
         <div class="flex justify-end gap-3">
-          <Button variant="outline" @click="confirming = false">Annuler</Button>
-          <Button @click="record()">Confirmer la simulation</Button>
+          <Button
+            variant="outline"
+            :disabled="busy"
+            @click="confirming = false"
+          >
+            Annuler
+          </Button>
+          <Button :disabled="busy || !form.channels.length" @click="record()">
+            Confirmer l’envoi
+          </Button>
         </div>
       </DialogContent>
     </Dialog>
@@ -1142,7 +1318,7 @@ dd {
   overflow-wrap: anywhere;
   max-width: 65%;
 }
-.simulation-note {
+.delivery-note {
   margin: 0 0 18px;
 }
 .notification strong,
@@ -1156,5 +1332,9 @@ button:focus-visible,
 input:focus-visible {
   outline: 2px solid var(--teal);
   outline-offset: 3px;
+}
+.channel-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 </style>

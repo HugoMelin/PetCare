@@ -1,7 +1,7 @@
 {
   "name": "petCare-nuxt",
   "type": "module",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "private": true,
   "scripts": {
     "build": "nuxt build",
@@ -17,7 +17,8 @@
     "format": "prettier --check .",
     "format:fix": "prettier --write .",
     "fix": "npm run lint:fix && npm run format:fix",
-    "test:push": "node --test tests/push.test.mjs"
+    "test:push": "node --test tests/push.test.mjs",
+    "test:communications": "node --test tests/communications.test.mjs"
   },
   "dependencies": {
     "@lucide/vue": "^1.57.0",

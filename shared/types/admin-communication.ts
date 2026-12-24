@@ -2,8 +2,9 @@ export interface CommunicationUser {
   id: string;
   name: string;
   email: string;
+  emailEligible: boolean;
+  pushEligible: boolean;
 }
-
 export interface CommunicationDraft {
   title: string;
   body: string;
@@ -12,16 +13,27 @@ export interface CommunicationDraft {
   channels: ("push" | "email")[];
   scheduledAt: string;
 }
-
 export interface CommunicationRecord extends CommunicationDraft {
   id: string;
   recipientCount: number;
-  status: "draft" | "simulated" | "scheduled";
+  status:
+    | "draft"
+    | "queued"
+    | "scheduled"
+    | "processing"
+    | "completed"
+    | "partial"
+    | "failed";
   createdAt: string;
+  results: {
+    accepted: number;
+    failed: number;
+    skipped: number;
+    pending: number;
+    unknown: number;
+  };
 }
-
 export interface CommunicationsResponse {
-  simulation: true;
   users: CommunicationUser[];
   history: CommunicationRecord[];
 }
