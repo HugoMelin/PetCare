@@ -9,6 +9,13 @@ const packageJson = JSON.parse(
 export default defineNuxtConfig({
   compatibilityDate: "2025-07-15",
   devtools: { enabled: true },
+  nitro: {
+    plugins: [
+      fileURLToPath(
+        new URL("./server/plugins/communications.ts", import.meta.url),
+      ),
+    ],
+  },
   runtimeConfig: {
     vapidPrivateKey: "",
     vapidSubject: "",

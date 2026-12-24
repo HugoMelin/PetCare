@@ -59,20 +59,21 @@ model MedicationNotification {
 }
 
 model User {
-  id                  String                         @id
-  name                String
-  email               String
-  emailVerified       Boolean                        @default(false)
-  image               String?
-  createdAt           DateTime                       @default(now())
-  updatedAt           DateTime                       @updatedAt
-  wantsRemindersMails Boolean                        @default(true)
-  reminderPreferences MedicationReminderPreference[]
-  pushSubscriptions   PushSubscription[]
-  sessions            Session[]
-  accounts            Account[]
-  petsCreated         Pet[]
-  petsOwned           Pet[]                          @relation("PetOwners")
+  id                       String                         @id
+  name                     String
+  email                    String
+  emailVerified            Boolean                        @default(false)
+  image                    String?
+  createdAt                DateTime                       @default(now())
+  updatedAt                DateTime                       @updatedAt
+  wantsCommunicationEmails Boolean                        @default(false)
+  wantsRemindersMails      Boolean                        @default(true)
+  reminderPreferences      MedicationReminderPreference[]
+  pushSubscriptions        PushSubscription[]
+  sessions                 Session[]
+  accounts                 Account[]
+  petsCreated              Pet[]
+  petsOwned                Pet[]                          @relation("PetOwners")
 
   role       String?
   banned     Boolean?  @default(false)
@@ -186,4 +187,35 @@ model MedicationReminderPreference {
 
   @@unique([userId, medicationId])
   @@index([medicationId])
+}
+
+model AdminCommunication {
+  id             String                  @id @default(cuid())
+  requestId      String                  @unique @db.VarChar(64)
+  createdById    String
+  title          String                  @db.VarChar(100)
+  body           String                  @db.Text
+  audience       String
+  userIds        Json
+  channels       Json
+  scheduledAt    DateTime?
+  status         String                  @default("draft")
+  recipientCount Int                     @default(0)
+  createdAt      DateTime                @default(now())
+  deliveries     CommunicationDelivery[]
+
+  @@index([status, scheduledAt])
+}
+
+model CommunicationDelivery {
+  id              String             @id @default(cuid())
+  communicationId String
+  userId          String
+  channel         String
+  status          String             @default("pending")
+  updatedAt       DateTime           @updatedAt
+  communication   AdminCommunication @relation(fields: [communicationId], references: [id], onDelete: Cascade)
+
+  @@unique([communicationId, userId, channel])
+  @@index([status, updatedAt])
 }
