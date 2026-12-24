@@ -665,7 +665,9 @@ function restore(item: CommunicationRecord) {
         </div>
         <div class="overflow-x-auto">
           <table class="history-table">
-            <caption class="sr-only">Historique des communications</caption>
+            <caption class="sr-only">
+              Historique des communications
+            </caption>
             <thead>
               <tr>
                 <th>Communication</th>
