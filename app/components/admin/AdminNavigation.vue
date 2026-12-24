@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   LayoutDashboard,
   ListChecks,
+  Mail,
   ShieldCheck,
   X,
 } from "@lucide/vue";
@@ -26,6 +27,7 @@ const { isMobile, setOpenMobile } = useSidebar();
 const adminItems = [
   { to: "/pet-adm", label: "Tableau de bord", icon: LayoutDashboard },
   { to: "/pet-adm/features", label: "Fonctionnalités", icon: ListChecks },
+  { to: "/pet-adm/communications", label: "Communications", icon: Mail },
 ];
 
 const isActive = (path: string) =>
