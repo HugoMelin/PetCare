@@ -2,7 +2,7 @@ import { prisma } from "../prisma";
 import { sendEmail } from "../resend";
 import { sendUserPush, isPushEnabled } from "../push";
 import { isEmailRemindersEnabled } from "../email-reminders";
-import { communicationEmail } from "./communication-validation";
+import { communicationEmail } from "../../mails/communication";
 
 // Claims are atomic across instances. Ambiguous deliveries are never retried automatically.
 export async function processCommunications() {
@@ -42,6 +42,7 @@ export async function processCommunications() {
           where: { id: delivery.userId },
           select: {
             id: true,
+            name: true,
             email: true,
             emailVerified: true,
             banned: true,
@@ -61,7 +62,10 @@ export async function processCommunications() {
               process.env.MAIL_FROM,
               user.email,
               campaign.title,
-              communicationEmail(campaign.title, campaign.body),
+              communicationEmail(campaign.title, campaign.body, {
+                clientName: user.name,
+                appUrl: process.env.CLIENT_URL || process.env.BETTER_AUTH_URL,
+              }),
             );
             status = result.error ? "failed" : "accepted";
           } else if (delivery.channel === "push") {

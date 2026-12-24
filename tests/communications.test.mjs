@@ -32,6 +32,11 @@ const validation = load("../server/utils/admin/communication-validation.ts", {
       Object.assign(new Error(options.message), options),
   },
 });
+const { communicationEmail } = load(
+  "../server/mails/communication.ts",
+  {},
+  { URL },
+);
 const payload = (overrides = {}) => ({
   draft: false,
   requestId: "00000000-0000-4000-8000-000000000001",
@@ -83,7 +88,7 @@ test("validates audience, content, channels and dates on the server", () => {
   );
 });
 test("email content escapes administrator input instead of executing HTML", () => {
-  const html = validation.communicationEmail(
+  const html = communicationEmail(
     "<script>alert(1)</script>",
     "Bonjour\n<img src=x onerror=alert(1)>",
   );
@@ -163,8 +168,8 @@ function workerHarness({
         },
       },
       "../email-reminders": { isEmailRemindersEnabled: async () => feature },
-      "./communication-validation": {
-        communicationEmail: validation.communicationEmail,
+      "../../mails/communication": {
+        communicationEmail,
       },
     },
     { process: { env: { MAIL_FROM: "petcare@example.com" } } },
@@ -368,4 +373,20 @@ test("communication plugin starts immediately, avoids overlapping runs and clean
   assert.equal(cleared, true);
   finish();
   await closing;
+});
+
+test("communication email personalizes the greeting and links to account preferences safely", () => {
+  const html = communicationEmail("Une nouveauté", "Ligne 1\r\nLigne 2", {
+    clientName: "<Camille>",
+    appUrl: "https://petcare.example/app",
+  });
+  assert.ok(html.startsWith("<!doctype html>"));
+  assert.ok(html.includes("Bonjour &lt;Camille&gt;,"));
+  assert.ok(html.includes("Ligne 1<br>Ligne 2"));
+  assert.ok(html.includes('href="https://petcare.example/parametres"'));
+  for (const appUrl of ["javascript:alert(1)", "invalid-url", undefined]) {
+    const fallback = communicationEmail("Titre", "Message", { appUrl });
+    assert.ok(!fallback.includes("href="));
+    assert.ok(fallback.includes("paramètres de votre compte"));
+  }
 });

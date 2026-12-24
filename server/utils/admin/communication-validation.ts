@@ -75,19 +75,3 @@ export function validateCommunication(value: unknown) {
     scheduledAt,
   };
 }
-
-export function communicationEmail(title: string, body: string) {
-  const escape = (text: string) =>
-    text.replace(
-      /[&<>"']/g,
-      (c) =>
-        ({
-          "&": "&amp;",
-          "<": "&lt;",
-          ">": "&gt;",
-          '"': "&quot;",
-          "'": "&#39;",
-        })[c]!,
-    );
-  return `<html lang="fr"><body><h1>PetCare</h1><h2>${escape(title)}</h2><p>${escape(body).replace(/\r?\n/g, "<br>")}</p><p>L’équipe PetCare</p><p>Vous pouvez désactiver les communications par email dans les paramètres de votre compte PetCare.</p></body></html>`;
-}

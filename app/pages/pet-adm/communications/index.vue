@@ -557,13 +557,23 @@ function restore(item: CommunicationRecord) {
               <template v-else>
                 <p class="preview-label">Aperçu de l’email</p>
                 <div class="email-preview">
-                  <div class="email-header">PetCare</div>
-                  <div class="email-body">
+                  <div class="email-header">
+                    <span>PetCare</span>
                     <h3>{{ form.title || "Objet de l’email" }}</h3>
+                  </div>
+                  <div class="email-body">
+                    <p class="mb-4">Bonjour,</p>
                     <p>{{ form.body || "Contenu de votre email…" }}</p>
                     <p class="mt-5 text-xs">L’équipe PetCare</p>
                   </div>
-                  <div class="email-footer">Communication PetCare</div>
+                  <div class="email-footer">
+                    Vous recevez cet email car vous avez activé les
+                    communications PetCare. Vous pouvez les désactiver à tout
+                    moment dans les paramètres de votre compte.
+                    <span class="mt-2 block text-primary underline"
+                      >Gérer mes préférences</span
+                    >
+                  </div>
                 </div>
               </template>
             </div>
@@ -1177,12 +1187,21 @@ h3 {
   overflow: hidden;
 }
 .email-header {
-  background: #edf7f6;
-  color: var(--teal-dark);
-  padding: 18px;
-  text-align: center;
-  font-size: 23px;
+  background: #269394;
+  color: #fff;
+  padding: 24px;
+}
+.email-header span {
+  display: block;
+  margin-bottom: 8px;
+  color: #dff5f5;
+  font-size: 14px;
   font-weight: 700;
+}
+.email-header h3 {
+  font-size: 26px;
+  line-height: 34px;
+  overflow-wrap: anywhere;
 }
 .email-body {
   padding: 24px 18px;
@@ -1197,11 +1216,11 @@ h3 {
   overflow-wrap: anywhere;
 }
 .email-footer {
-  padding: 11px;
-  background: #f6f8f9;
-  text-align: center;
-  color: #8d9398;
-  font-size: 10px;
+  padding: 18px 24px;
+  background: #f9fafb;
+  color: #717182;
+  font-size: 13px;
+  line-height: 20px;
 }
 .stat-row {
   display: flex;
