@@ -2,8 +2,6 @@ import { isMedicationReminderCustomizationEnabled } from "./medication-reminder-
 import { prisma } from "./prisma";
 import { parisCalendarDay } from "../../shared/utils/calendar-day";
 
-export { parisCalendarDay };
-
 export const isMedicationReminderDue = (
   nextDoseDate: Date,
   daysBefore: number[],
