@@ -241,7 +241,7 @@ async function confirmAction() {
 </script>
 
 <template>
-  <div class="reminders-page space-y-5">
+  <div class="space-y-5">
     <header
       class="flex flex-col sm:flex-row sm:items-center justify-between gap-4"
     >
@@ -252,7 +252,7 @@ async function confirmAction() {
         </p>
       </div>
       <Button
-        class="self-start gap-2"
+        class="self-start gap-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#279595] focus-visible:outline-offset-[3px]"
         :disabled="!data || status === 'pending' || !!error"
         @click="openForm()"
         ><Plus class="w-4 h-4" />Nouveau rappel</Button
@@ -262,17 +262,22 @@ async function confirmAction() {
     <div
       v-if="status === 'pending'"
       role="status"
-      class="surface p-10 text-center text-gray-500"
+      class="rounded-lg bg-white shadow-[0_2px_5px_rgb(0_0_0/0.09)] p-10 text-center text-gray-500"
     >
       Chargement des rappels…
     </div>
     <div
       v-else-if="error"
       role="alert"
-      class="surface p-8 text-center space-y-3"
+      class="rounded-lg bg-white shadow-[0_2px_5px_rgb(0_0_0/0.09)] p-8 text-center space-y-3"
     >
       <p>Impossible de charger les rappels.</p>
-      <Button variant="outline" @click="refresh()">Réessayer</Button>
+      <Button
+        variant="outline"
+        class="focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#279595] focus-visible:outline-offset-[3px]"
+        @click="refresh()"
+        >Réessayer</Button
+      >
     </div>
     <template v-else-if="data">
       <section
@@ -282,9 +287,18 @@ async function confirmAction() {
         <div
           v-for="(stat, index) in stats"
           :key="stat.label"
-          class="surface flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 p-3 sm:p-5"
+          class="rounded-lg bg-white shadow-[0_2px_5px_rgb(0_0_0/0.09)] flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 p-3 sm:p-5"
         >
-          <div class="stat-icon" :class="`stat-icon-${index}`">
+          <div
+            class="grid h-10 w-10 shrink-0 place-items-center rounded-[7px]"
+            :class="
+              [
+                'bg-[#eaf5f5] text-[#279595]',
+                'bg-[#eef1f7] text-[#62718d]',
+                'bg-[#f2f4f6] text-[#78808b]',
+              ][index]
+            "
+          >
             <component :is="stat.icon" class="w-5 h-5" />
           </div>
           <div>
@@ -295,7 +309,10 @@ async function confirmAction() {
           </div>
         </div>
       </section>
-      <section class="surface" aria-labelledby="reminder-list-title">
+      <section
+        class="rounded-lg bg-white shadow-[0_2px_5px_rgb(0_0_0/0.09)]"
+        aria-labelledby="reminder-list-title"
+      >
         <div class="px-4 sm:px-5 pt-5">
           <h2 id="reminder-list-title" class="font-bold text-sm">
             Liste des rappels
@@ -314,7 +331,7 @@ async function confirmAction() {
               v-for="tab in filters"
               :key="tab.value"
               type="button"
-              class="flex-1 rounded-md px-4 py-2 text-xs whitespace-nowrap"
+              class="flex-1 rounded-md px-4 py-2 text-xs whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#279595] focus-visible:outline-offset-[3px]"
               :class="
                 filter === tab.value ? 'bg-primary text-white' : 'text-gray-500'
               "
@@ -325,14 +342,14 @@ async function confirmAction() {
             </button>
           </div>
           <label
-            class="reminder-search flex items-center gap-2 border border-gray-300 rounded-md px-3 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary"
+            class="flex items-center gap-2 border border-gray-300 rounded-md px-3 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary"
             ><Search class="w-4 h-4 text-gray-400" /><span class="sr-only"
               >Rechercher un rappel</span
             ><input
               v-model="search"
               type="search"
               placeholder="Rechercher un rappel…"
-              class="min-w-0 w-full sm:w-48 py-2 text-xs bg-transparent outline-none"
+              class="min-w-0 w-full sm:w-48 py-2 text-xs bg-transparent outline-none focus-visible:outline-none"
           /></label>
         </div>
         <div class="px-4 sm:px-5 pb-5" aria-live="polite">
@@ -350,10 +367,10 @@ async function confirmAction() {
             <article
               v-for="reminder in visibleReminders"
               :key="reminder.id"
-              class="reminder-row"
+              class="mb-2.5 grid grid-cols-[39px_minmax(0,1fr)_26px] gap-x-2.5 gap-y-2 rounded-[7px] border border-[#ebedf0] p-3 sm:flex sm:items-center sm:gap-3.5 sm:p-[15px]"
             >
               <div
-                class="pet-icon"
+                class="row-span-2 grid h-[39px] w-[39px] shrink-0 place-items-center rounded-[7px] text-2xl sm:h-[42px] sm:w-[42px]"
                 :class="
                   petFor(reminder.petId)?.type === 'cat'
                     ? 'bg-purple-50'
@@ -369,7 +386,7 @@ async function confirmAction() {
                       : "🐾"
                 }}
               </div>
-              <div class="reminder-info min-w-0">
+              <div class="col-start-2 min-w-0 flex-1">
                 <h3 class="font-bold text-sm">{{ reminder.title }}</h3>
                 <div
                   class="flex flex-wrap gap-x-2 gap-y-1 text-xs text-gray-500 mt-1"
@@ -387,8 +404,10 @@ async function confirmAction() {
                   }}</span>
                 </div>
               </div>
-              <div class="reminder-date text-xs">
-                <strong class="block">{{
+              <div
+                class="col-start-2 row-start-2 min-w-0 text-left text-xs sm:min-w-[130px] sm:text-right"
+              >
+                <strong class="mr-1 inline sm:mr-0 sm:block">{{
                   formatDate(reminder.scheduledAt)
                 }}</strong
                 ><span class="text-gray-500"
@@ -396,7 +415,7 @@ async function confirmAction() {
                 >
               </div>
               <span
-                class="reminder-status text-[11px] font-semibold rounded px-2 py-1"
+                class="col-start-2 justify-self-start text-[11px] font-semibold rounded px-2 py-1"
                 :class="
                   reminder.cancelled
                     ? 'bg-red-50 text-red-700'
@@ -412,12 +431,12 @@ async function confirmAction() {
                       : "Passé"
                 }}</span
               >
-              <div class="reminder-actions">
+              <div class="col-start-3 row-start-1 self-start sm:self-auto">
                 <DropdownMenu>
                   <DropdownMenuTrigger as-child>
                     <button
                       type="button"
-                      class="inline-flex h-8 w-8 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100"
+                      class="inline-flex h-8 w-8 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#279595] focus-visible:outline-offset-[3px]"
                       :aria-label="`Actions pour ${reminder.title}`"
                     >
                       <MoreHorizontal class="w-5 h-5" aria-hidden="true" />
@@ -460,7 +479,9 @@ async function confirmAction() {
           </div>
         </div>
       </section>
-      <aside class="surface p-5 flex gap-3">
+      <aside
+        class="rounded-lg bg-white shadow-[0_2px_5px_rgb(0_0_0/0.09)] p-5 flex gap-3"
+      >
         <Sparkles class="w-5 h-5 shrink-0 text-primary" />
         <div>
           <strong class="text-sm text-primary"
@@ -499,11 +520,13 @@ async function confirmAction() {
         ><DialogFooter class="gap-2"
           ><Button
             variant="outline"
+            class="focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#279595] focus-visible:outline-offset-[3px]"
             :disabled="isActionPending"
             @click="action = null"
             >Retour</Button
           ><Button
             variant="destructive"
+            class="focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#279595] focus-visible:outline-offset-[3px]"
             :disabled="isActionPending"
             @click="confirmAction"
             >Confirmer</Button
@@ -513,96 +536,3 @@ async function confirmAction() {
     >
   </div>
 </template>
-
-<style scoped>
-.surface {
-  background: white;
-  border-radius: 8px;
-  box-shadow: 0 2px 5px rgb(0 0 0 / 9%);
-}
-.stat-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 7px;
-  flex-shrink: 0;
-  background: #eaf5f5;
-  color: #279595;
-}
-.stat-icon-1 {
-  background: #eef1f7;
-  color: #62718d;
-}
-.stat-icon-2 {
-  background: #f2f4f6;
-  color: #78808b;
-}
-.reminder-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 15px;
-  border: 1px solid #ebedf0;
-  border-radius: 7px;
-  margin-bottom: 10px;
-}
-.pet-icon {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 7px;
-  font-size: 24px;
-  flex-shrink: 0;
-}
-.reminder-info {
-  flex: 1;
-}
-.reminder-date {
-  text-align: right;
-  min-width: 130px;
-}
-button:focus-visible {
-  outline: 2px solid #279595;
-  outline-offset: 3px;
-}
-.reminder-search input:focus-visible {
-  outline: none;
-}
-@media (max-width: 639px) {
-  .reminder-row {
-    display: grid;
-    grid-template-columns: 39px minmax(0, 1fr) 26px;
-    gap: 8px 10px;
-    padding: 12px;
-  }
-  .pet-icon {
-    grid-row: 1 / 3;
-    width: 39px;
-    height: 39px;
-  }
-  .reminder-info {
-    grid-column: 2;
-  }
-  .reminder-date {
-    grid-column: 2;
-    grid-row: 2;
-    text-align: left;
-    min-width: 0;
-  }
-  .reminder-date strong {
-    display: inline;
-    margin-right: 4px;
-  }
-  .reminder-status {
-    grid-column: 2;
-    justify-self: start;
-  }
-  .reminder-actions {
-    grid-column: 3;
-    grid-row: 1;
-    align-self: start;
-  }
-}
-</style>
