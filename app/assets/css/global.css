@@ -4,6 +4,36 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Keep native iOS date/time controls within their form column, padding included. */
+input[type="date"],
+input[type="datetime-local"],
+input[type="time"] {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.75rem;
+  -webkit-appearance: none;
+  appearance: none;
+  text-align: left;
+}
+
+/* Safari gives empty values and its internal editor intrinsic dimensions. */
+input[type="date"]::-webkit-date-and-time-value,
+input[type="datetime-local"]::-webkit-date-and-time-value,
+input[type="time"]::-webkit-date-and-time-value {
+  min-height: 1.5em;
+  text-align: left;
+}
+
+input[type="date"]::-webkit-datetime-edit,
+input[type="datetime-local"]::-webkit-datetime-edit,
+input[type="time"]::-webkit-datetime-edit {
+  min-width: 0;
+  padding: 0;
+}
+
 /* Variante dark basée sur la classe .dark */
 @custom-variant dark (&:is(.dark *));
 
