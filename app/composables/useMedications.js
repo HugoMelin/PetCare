@@ -51,9 +51,16 @@ export default function useMedications() {
     return targetDate < today;
   }
 
+  function isToday(nextDoseDate) {
+    if (!nextDoseDate) return false;
+
+    return new Date(nextDoseDate).toDateString() === new Date().toDateString();
+  }
+
   return {
     fetchActualMedication,
     updateMedication,
     isLate,
+    isToday,
   };
 }
