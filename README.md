@@ -1,5 +1,28 @@
 # Nuxt Minimal Starter
 
+## Rappels personnels
+
+La page `/rappels` utilise des données persistantes. Chaque rappel appartient uniquement à son créateur, même si plusieurs utilisateurs possèdent l’animal. Les animaux proposés et les rappels affichés sont limités aux animaux auxquels l’utilisateur a encore accès. La suppression d’un utilisateur ou d’un animal supprime ses rappels et leurs envois associés.
+
+- `GET /api/reminders` : rappels personnels et animaux accessibles.
+- `POST /api/reminders` : création ; `PUT /api/reminders/:id` : modification complète.
+- `POST /api/reminders/:id/cancel` : annulation conservée dans l’historique.
+- `DELETE /api/reminders/:id` : suppression définitive.
+
+Les écritures prennent un titre, un identifiant d’animal sous forme de chaîne, une date ISO avec décalage UTC, le fuseau IANA de l’appareil (`timeZone`), les notes, les délais `noticeMinutes` (1440, 60, 15 ou 0) et les canaux `push` / `email`. Le destinataire est toujours déduit de la session. Les dates sont enregistrées en UTC ; les e-mails et push affichent le fuseau enregistré. « La veille » correspond à 24 heures avant l’instant du rendez-vous, y compris lors d’un changement d’heure.
+
+### Déploiement et fonctionnement
+
+Appliquer `npx prisma migrate deploy`, générer le client avec `npx prisma generate`, puis reconstruire et redémarrer Nuxt. Le plugin `server/plugins/reminders.ts` traite la file au démarrage puis toutes les 30 secondes. Il nécessite un serveur Node permanent ; un hébergement à la demande ne garantit pas les échéances. Aucun nouveau cron externe n’est nécessaire sur le déploiement Node du projet. `REMINDERS_WORKER_ENABLED=false` suspend le traitement.
+
+Les envois réutilisent les clés VAPID et la configuration SMTP/Resend existantes, notamment `MAIL_FROM` et `CLIENT_URL`. Les push nécessitent un appareil abonné. Les e-mails nécessitent une adresse vérifiée et `wantsRemindersMails=true` ; le consentement aux communications commerciales n’intervient pas. Les interrupteurs globaux `push-notifications` et `email-notifications` sont vérifiés avant l’envoi. Un canal indisponible est enregistré comme `skipped`, sans renvoi automatique après réactivation.
+
+Seuls les délais encore futurs lors de la création ou modification sont programmés ; si tous sont déjà dépassés, choisir « À l’heure du rendez-vous ». Une modification invalide les alertes en attente et crée une nouvelle révision du planning. L’annulation et la suppression arrêtent les envois en attente. Pendant un envoi déjà réservé, ces opérations retournent 409 et peuvent être réessayées. Les notifications déjà acceptées par un fournisseur ne peuvent pas être rappelées.
+
+Le journal `ReminderDelivery` distingue `pending`, `sending`, `accepted`, `partial`, `failed`, `skipped`, `cancelled` et `unknown`. La réservation est atomique entre plusieurs instances du serveur. Aucun renvoi automatique n’est effectué après un échec ou un résultat incertain ; un envoi interrompu reste `unknown` après 15 minutes. `accepted` confirme l’acceptation par le fournisseur, pas la réception sur l’appareil. Après une interruption du serveur, les alertes échues sont traitées tant que le rendez-vous est à venir ; les alertes à l’heure exacte bénéficient d’une tolérance de 5 minutes. Les autres alertes trop tardives sont ignorées.
+
+Vérifications automatisées : `npm run test:reminders` (validation, droits, planning, concurrence et résultats d’envoi avec fournisseurs simulés).
+
 Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
 
 ## Setup
@@ -94,7 +117,7 @@ La désactivation masque le réglage après rechargement des paramètres et bloq
 
 ### Interrupteur global des rappels par e-mail
 
-La clé `email-notifications`, disponible dans **Administration → Fonctionnalités**, contrôle uniquement les rappels de médicaments par e-mail. La migration la crée activée sans écraser un choix existant. Une clé absente, désactivée, planifiée dans le futur ou impossible à vérifier bloque les rappels.
+La clé `email-notifications`, disponible dans **Administration → Fonctionnalités**, contrôle les rappels de médicaments et les rappels personnels par e-mail. La migration la crée activée sans écraser un choix existant. Une clé absente, désactivée, planifiée dans le futur ou impossible à vérifier bloque les rappels.
 
 La désactivation masque le réglage e-mail après rechargement des paramètres, empêche une nouvelle activation individuelle et arrête le cron avant le prochain destinataire. Les push continuent selon leur propre fonctionnalité. Les préférences individuelles sont conservées pour une réactivation ultérieure, et un utilisateur peut toujours se désabonner via l’API. Les e-mails d’authentification, de réinitialisation du mot de passe et de sécurité ne sont pas concernés. Un e-mail déjà transmis au fournisseur peut encore être livré.
 

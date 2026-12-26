@@ -18,6 +18,7 @@ model Pet {
   createdBy       User          @relation(fields: [createdByUserId], references: [id])
   medications     Medication[]
   weightEntries   WeightEntry[]
+  reminders       Reminder[]
 
   @@index([createdByUserId], map: "Pet_createdByUserId_fkey")
 }
@@ -74,6 +75,7 @@ model User {
   accounts                 Account[]
   petsCreated              Pet[]
   petsOwned                Pet[]                          @relation("PetOwners")
+  reminders                Reminder[]
 
   role       String?
   banned     Boolean?  @default(false)
@@ -217,5 +219,44 @@ model CommunicationDelivery {
   communication   AdminCommunication @relation(fields: [communicationId], references: [id], onDelete: Cascade)
 
   @@unique([communicationId, userId, channel])
+  @@index([status, updatedAt])
+}
+
+model Reminder {
+  id            String             @id @default(cuid())
+  userId        String
+  petId         Int
+  title         String             @db.VarChar(90)
+  notes         String             @db.Text
+  scheduledAt   DateTime
+  timeZone      String             @default("Europe/Paris") @db.VarChar(100)
+  noticeMinutes Json
+  channels      Json
+  cancelled     Boolean            @default(false)
+  revision      Int                @default(1)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pet           Pet                @relation(fields: [petId], references: [id], onDelete: Cascade)
+  deliveries    ReminderDelivery[]
+
+  @@index([userId, scheduledAt])
+  @@index([petId])
+}
+
+model ReminderDelivery {
+  id            String   @id @default(cuid())
+  reminderId    String
+  revision      Int
+  noticeMinutes Int
+  channel       String   @db.VarChar(10)
+  dueAt         DateTime
+  status        String   @default("pending") @db.VarChar(20)
+  error         String?  @db.VarChar(500)
+  updatedAt     DateTime @updatedAt
+  reminder      Reminder @relation(fields: [reminderId], references: [id], onDelete: Cascade)
+
+  @@unique([reminderId, revision, noticeMinutes, channel])
+  @@index([status, dueAt])
   @@index([status, updatedAt])
 }
