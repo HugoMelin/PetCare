@@ -18,7 +18,8 @@
     "format:fix": "prettier --write .",
     "fix": "npm run lint:fix && npm run format:fix",
     "test:push": "node --test tests/push.test.mjs",
-    "test:communications": "node --test tests/communications.test.mjs"
+    "test:communications": "node --test tests/communications.test.mjs",
+    "test:reminders": "node --test tests/reminders.test.mjs"
   },
   "dependencies": {
     "@lucide/vue": "^1.96.0",

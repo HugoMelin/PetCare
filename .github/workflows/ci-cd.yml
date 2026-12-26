@@ -44,6 +44,9 @@ jobs:
       - name: Test push notifications
         run: npm run test:push
 
+      - name: Test personal reminders
+        run: npm run test:reminders
+
       - name: Prisma generate
         run: npx prisma generate
         env:

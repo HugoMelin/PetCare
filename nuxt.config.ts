@@ -14,6 +14,7 @@ export default defineNuxtConfig({
       fileURLToPath(
         new URL("./server/plugins/communications.ts", import.meta.url),
       ),
+      fileURLToPath(new URL("./server/plugins/reminders.ts", import.meta.url)),
     ],
   },
   runtimeConfig: {

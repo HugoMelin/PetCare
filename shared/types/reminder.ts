@@ -1,7 +1,7 @@
 export interface ReminderPet {
   id: string;
   name: string;
-  type: "dog" | "cat";
+  type: "dog" | "cat" | "other";
   breed?: string;
 }
 
@@ -10,13 +10,16 @@ export interface Reminder {
   title: string;
   petId: string;
   scheduledAt: string;
+  timeZone: string;
   notes: string;
   noticeMinutes: number[];
   channels: ("push" | "email")[];
   cancelled: boolean;
 }
 
-export interface ReminderDemoResponse {
+export type ReminderInput = Omit<Reminder, "id" | "cancelled">;
+
+export interface RemindersResponse {
   reminders: Reminder[];
   pets: ReminderPet[];
   referenceTime: string;

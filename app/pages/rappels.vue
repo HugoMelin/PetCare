@@ -29,11 +29,15 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
-import type { Reminder, ReminderDemoResponse } from "~~/shared/types/reminder";
+import type {
+  Reminder,
+  ReminderInput,
+  RemindersResponse,
+} from "~~/shared/types/reminder";
 
 useHead({ title: "Mes rappels — PetCare" });
 const { data, status, error, refresh } =
-  await useFetch<ReminderDemoResponse>("/api/reminders");
+  await useFetch<RemindersResponse>("/api/reminders");
 const reminders = ref<Reminder[]>([]);
 watch(
   data,
@@ -59,7 +63,21 @@ onMounted(() => {
   }, 60000);
 });
 onUnmounted(() => clearInterval(timer));
-const filter = ref("upcoming");
+const route = useRoute();
+const router = useRouter();
+const filter = computed({
+  get: () =>
+    route.query.tab === "past" || route.query.tab === "all"
+      ? route.query.tab
+      : "upcoming",
+  set: (tab: string) => {
+    if (tab === filter.value) return;
+    void router.push({
+      query: { ...route.query, tab },
+      hash: route.hash,
+    });
+  },
+});
 const search = ref("");
 const filters = [
   { value: "upcoming", label: "À venir" },
@@ -113,6 +131,7 @@ const noticeOptions = [
   { value: 1440, label: "La veille" },
   { value: 60, label: "1 heure avant" },
   { value: 15, label: "15 min avant" },
+  { value: 0, label: "À l’heure du rendez-vous" },
 ];
 const noticeLabel = (minutes: number) =>
   noticeOptions.find((o) => o.value === minutes)?.label ??
@@ -132,30 +151,54 @@ const formatTime = (date: string) =>
 const modalOpen = ref(false);
 const editingReminder = ref<Reminder | null>(null);
 function openForm(reminder?: Reminder) {
+  saveError.value = "";
   editingReminder.value = reminder ?? null;
   modalOpen.value = true;
 }
-function saveReminder(value: Omit<Reminder, "id" | "cancelled">) {
-  const previous = editingReminder.value;
-  const item: Reminder = {
-    ...value,
-    id: previous?.id ?? crypto.randomUUID(),
-    cancelled: previous?.cancelled ?? false,
+const isSaving = ref(false);
+const saveError = ref("");
+const isActionPending = ref(false);
+function errorMessage(error: unknown) {
+  const response = error as {
+    data?: { message?: string };
+    statusMessage?: string;
   };
-  if (previous)
-    reminders.value = reminders.value.map((r) =>
-      r.id === previous.id ? item : r,
-    );
-  else reminders.value.push(item);
-  referenceTime.value = Date.now();
-  filter.value = isUpcoming(item) ? "upcoming" : "past";
-  search.value = "";
-  modalOpen.value = false;
-  toast.success(
-    previous
-      ? "Rappel modifié pour cette démonstration."
-      : "Rappel créé pour cette démonstration.",
+  return (
+    response.data?.message ||
+    response.statusMessage ||
+    "Une erreur est survenue. Réessayez."
   );
+}
+async function saveReminder(value: ReminderInput) {
+  if (isSaving.value) return;
+  isSaving.value = true;
+  saveError.value = "";
+  const previous = editingReminder.value;
+  try {
+    const item = previous
+      ? await $fetch<Reminder>(`/api/reminders/${previous.id}`, {
+          method: "PUT",
+          body: value,
+        })
+      : await $fetch<Reminder>("/api/reminders", {
+          method: "POST",
+          body: value,
+        });
+    if (previous)
+      reminders.value = reminders.value.map((r) =>
+        r.id === previous.id ? item : r,
+      );
+    else reminders.value.push(item);
+    referenceTime.value = Date.now();
+    filter.value = isUpcoming(item) ? "upcoming" : "past";
+    search.value = "";
+    modalOpen.value = false;
+    toast.success(previous ? "Rappel modifié." : "Rappel créé.");
+  } catch (error) {
+    saveError.value = errorMessage(error);
+  } finally {
+    isSaving.value = false;
+  }
 }
 const action = ref<{ kind: "cancel" | "delete"; reminder: Reminder } | null>(
   null,
@@ -163,24 +206,37 @@ const action = ref<{ kind: "cancel" | "delete"; reminder: Reminder } | null>(
 const confirmationOpen = computed({
   get: () => !!action.value,
   set: (open) => {
-    if (!open) action.value = null;
+    if (!open && !isActionPending.value) action.value = null;
   },
 });
-function confirmAction() {
-  if (!action.value) return;
+async function confirmAction() {
+  if (!action.value || isActionPending.value) return;
   const { kind, reminder } = action.value;
-  if (kind === "delete")
-    reminders.value = reminders.value.filter((r) => r.id !== reminder.id);
-  else
-    reminders.value = reminders.value.map((r) =>
-      r.id === reminder.id ? { ...r, cancelled: true } : r,
+  isActionPending.value = true;
+  try {
+    if (kind === "delete") {
+      await $fetch(`/api/reminders/${reminder.id}`, { method: "DELETE" });
+      reminders.value = reminders.value.filter((r) => r.id !== reminder.id);
+    } else {
+      const updated = await $fetch<Reminder>(
+        `/api/reminders/${reminder.id}/cancel`,
+        { method: "POST" },
+      );
+      reminders.value = reminders.value.map((r) =>
+        r.id === reminder.id ? updated : r,
+      );
+    }
+    action.value = null;
+    toast.success(
+      kind === "delete"
+        ? "Rappel supprimé."
+        : "Rappel annulé et conservé dans l’historique.",
     );
-  action.value = null;
-  toast.success(
-    kind === "delete"
-      ? "Rappel supprimé."
-      : "Rappel annulé et conservé dans l’historique.",
-  );
+  } catch (error) {
+    toast.error(errorMessage(error));
+  } finally {
+    isActionPending.value = false;
+  }
 }
 </script>
 
@@ -202,10 +258,6 @@ function confirmAction() {
         ><Plus class="w-4 h-4" />Nouveau rappel</Button
       >
     </header>
-    <p class="text-xs text-gray-500">
-      Données de démonstration — modifications temporaires. Aucun envoi de
-      notification.
-    </p>
 
     <div
       v-if="status === 'pending'"
@@ -273,7 +325,7 @@ function confirmAction() {
             </button>
           </div>
           <label
-            class="flex items-center gap-2 border border-gray-300 rounded-md px-3"
+            class="reminder-search flex items-center gap-2 border border-gray-300 rounded-md px-3 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary"
             ><Search class="w-4 h-4 text-gray-400" /><span class="sr-only"
               >Rechercher un rappel</span
             ><input
@@ -309,7 +361,13 @@ function confirmAction() {
                 "
                 aria-hidden="true"
               >
-                {{ petFor(reminder.petId)?.type === "cat" ? "🐱" : "🐶" }}
+                {{
+                  petFor(reminder.petId)?.type === "cat"
+                    ? "🐱"
+                    : petFor(reminder.petId)?.type === "dog"
+                      ? "🐶"
+                      : "🐾"
+                }}
               </div>
               <div class="reminder-info min-w-0">
                 <h3 class="font-bold text-sm">{{ reminder.title }}</h3>
@@ -421,6 +479,8 @@ function confirmAction() {
       v-model:open="modalOpen"
       :pets="pets"
       :reminder="editingReminder"
+      :saving="isSaving"
+      :error="saveError"
       @save="saveReminder"
     />
     <Dialog v-model:open="confirmationOpen"
@@ -433,12 +493,19 @@ function confirmAction() {
           }}</DialogTitle
           ><DialogDescription>{{
             action?.kind === "delete"
-              ? "Le rappel sera supprimé de cette démonstration."
+              ? "Le rappel et ses alertes programmées seront supprimés définitivement."
               : "Le rappel restera visible dans votre historique."
           }}</DialogDescription></DialogHeader
         ><DialogFooter class="gap-2"
-          ><Button variant="outline" @click="action = null">Retour</Button
-          ><Button variant="destructive" @click="confirmAction"
+          ><Button
+            variant="outline"
+            :disabled="isActionPending"
+            @click="action = null"
+            >Retour</Button
+          ><Button
+            variant="destructive"
+            :disabled="isActionPending"
+            @click="confirmAction"
             >Confirmer</Button
           ></DialogFooter
         ></DialogContent
@@ -496,12 +563,12 @@ function confirmAction() {
   text-align: right;
   min-width: 130px;
 }
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
+button:focus-visible {
   outline: 2px solid #279595;
   outline-offset: 3px;
+}
+.reminder-search input:focus-visible {
+  outline: none;
 }
 @media (max-width: 639px) {
   .reminder-row {
