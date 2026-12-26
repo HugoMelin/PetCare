@@ -14,7 +14,7 @@ import {
 
 import useMedications from "~/composables/useMedications";
 
-const { updateMedication, isLate } = useMedications();
+const { updateMedication, isLate, isToday } = useMedications();
 const { selectedPet } = storeToRefs(usePetStore());
 const { data: reminderCustomizationFeature } = await isFeatureEnabled(
   "medication-reminder-customization",
@@ -278,7 +278,11 @@ const handleNewMedication = async () => {
                   ]"
                 >
                   {{
-                    isLate(medication?.nextDoseDate) ? "En retard" : "À jour"
+                    isLate(medication?.nextDoseDate)
+                      ? "En retard"
+                      : isToday(medication?.nextDoseDate)
+                        ? "Aujourd’hui"
+                        : "À jour"
                   }}
                 </span>
               </div>

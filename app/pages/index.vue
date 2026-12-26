@@ -9,7 +9,7 @@ const store = usePetStore();
 
 const { fetchWeights, addWeight } = useWeights();
 const { dayNumberMonth } = useFormatDate();
-const { isLate } = useMedications();
+const { isLate, isToday } = useMedications();
 
 const { selectedPet } = storeToRefs(store);
 const { medications } = storeToRefs(useMedicationStore());
@@ -164,7 +164,13 @@ onMounted(async () => {
                 : 'text-green-600 bg-green-100',
             ]"
           >
-            {{ isLate(nextMedication?.nextDoseDate) ? "En retard" : "À jour" }}
+            {{
+              isLate(nextMedication?.nextDoseDate)
+                ? "En retard"
+                : isToday(nextMedication?.nextDoseDate)
+                  ? "Aujourd’hui"
+                  : "À jour"
+            }}
           </span>
         </div>
       </template>
