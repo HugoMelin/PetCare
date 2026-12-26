@@ -1,5 +1,11 @@
 # Nuxt Minimal Starter
 
+## Convention de styles
+
+Utiliser les classes utilitaires **Tailwind CSS** directement dans les templates Vue. Ne pas ajouter de blocs `<style>` ou `<style scoped>` dans les pages et composants.
+
+Les variantes Tailwind gèrent le responsive et les états interactifs (`sm:`, `focus-visible:`, `has-[]`, etc.). Pour les besoins spécifiques, utiliser les valeurs et sélecteurs arbitraires de Tailwind plutôt que du CSS dans un bloc `<style>`.
+
 ## Rappels personnels
 
 La page `/rappels` utilise des données persistantes. Chaque rappel appartient uniquement à son créateur, même si plusieurs utilisateurs possèdent l’animal. Les animaux proposés et les rappels affichés sont limités aux animaux auxquels l’utilisateur a encore accès. La suppression d’un utilisateur ou d’un animal supprime ses rappels et leurs envois associés.
