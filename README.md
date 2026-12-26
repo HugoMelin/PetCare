@@ -15,6 +15,10 @@ La page `/rappels` utilise des données persistantes. Chaque rappel appartient u
 - `POST /api/reminders/:id/cancel` : annulation conservée dans l’historique.
 - `DELETE /api/reminders/:id` : suppression définitive.
 
+Les trois listes (« À venir », « Passés », « Tous ») sont paginées côté serveur. `GET /api/reminders` accepte `page` (1 par défaut), `pageSize` (20 par défaut, de 1 à 100), `tab` (`upcoming` par défaut, `past` ou `all`) et `search` (200 caractères maximum, recherche sur le titre, les notes et le nom de l’animal). La réponse comprend `pagination` (`page`, `pageSize`, `total`, `totalPages`) et les statistiques globales `stats` (`upcoming`, `week`, `past`), indépendantes de la recherche et de la pagination. Une page au-delà des résultats est ramenée à la dernière page disponible.
+
+L’interface propose 10, 20, 50 ou 100 éléments par page. L’onglet, la recherche, la page et la taille choisie sont conservés dans l’URL. Un changement d’onglet, de recherche ou de taille ramène à la première page.
+
 Les écritures prennent un titre, un identifiant d’animal sous forme de chaîne, une date ISO avec décalage UTC, le fuseau IANA de l’appareil (`timeZone`), les notes, les délais `noticeMinutes` (1440, 60, 15 ou 0) et les canaux `push` / `email`. Le destinataire est toujours déduit de la session. Les dates sont enregistrées en UTC ; les e-mails et push affichent le fuseau enregistré. « La veille » correspond à 24 heures avant l’instant du rendez-vous, y compris lors d’un changement d’heure.
 
 ### Déploiement et fonctionnement
@@ -28,6 +32,12 @@ Seuls les délais encore futurs lors de la création ou modification sont progra
 Le journal `ReminderDelivery` distingue `pending`, `sending`, `accepted`, `partial`, `failed`, `skipped`, `cancelled` et `unknown`. La réservation est atomique entre plusieurs instances du serveur. Aucun renvoi automatique n’est effectué après un échec ou un résultat incertain ; un envoi interrompu reste `unknown` après 15 minutes. `accepted` confirme l’acceptation par le fournisseur, pas la réception sur l’appareil. Après une interruption du serveur, les alertes échues sont traitées tant que le rendez-vous est à venir ; les alertes à l’heure exacte bénéficient d’une tolérance de 5 minutes. Les autres alertes trop tardives sont ignorées.
 
 Vérifications automatisées : `npm run test:reminders` (validation, droits, planning, concurrence et résultats d’envoi avec fournisseurs simulés).
+
+### Feature flag des rappels personnels
+
+La clé `personal-reminders`, disponible dans **Administration → Fonctionnalités**, contrôle la vue `/rappels`, toutes ses API et les envois programmés. La migration crée ce flag activé par défaut sans écraser un choix existant. Une clé absente, désactivée, planifiée dans le futur ou impossible à vérifier désactive la fonctionnalité.
+
+Lorsque le flag est désactivé, la navigation masque « Rappels » après rechargement ou changement de route, l’accès direct à la page redirige vers l’accueil et les cinq routes API répondent 503 après authentification (`PERSONAL_REMINDERS_DISABLED`). Le worker conserve la file en attente et revérifie le flag avant chaque envoi. Les rappels et leurs préférences restent stockés ; ils redeviennent accessibles à la réactivation. Les alertes encore pertinentes reprennent selon les règles d’expiration ci-dessus. Un envoi déjà en cours peut terminer. Les rappels de médicaments et les communications administrateur conservent leurs propres réglages.
 
 Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
 

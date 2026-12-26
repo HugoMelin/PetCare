@@ -271,6 +271,8 @@ test("editing replaces pending schedules; cancellation and deletion remove futur
 
 function workerHarness(options = {}) {
   let status = options.initialStatus ?? "pending";
+  let personalFeature = options.personalFeature ?? true;
+  let databaseCalls = 0;
   let sends = 0;
   let finish;
   const reminder = {
@@ -311,11 +313,13 @@ function workerHarness(options = {}) {
     },
     reminderDelivery: {
       findMany: async ({ where }) => {
+        databaseCalls++;
         assert.ok(where.dueAt.lte.getTime());
         return status === "pending" ? [{ ...delivery }] : [];
       },
       findUniqueOrThrow: async () => delivery,
       updateMany: async ({ where, data }) => {
+        databaseCalls++;
         if (where.status !== status) return { count: 0 };
         if (!where.id && !options.stale) return { count: 0 };
         status = data.status;
@@ -336,6 +340,12 @@ function workerHarness(options = {}) {
     "../server/utils/reminders/worker.ts",
     {
       "../prisma": { prisma: db },
+      "./feature": {
+        isPersonalRemindersEnabled: async () =>
+          typeof personalFeature === "function"
+            ? personalFeature()
+            : personalFeature,
+      },
       "../resend": { sendEmail: send },
       "../push": {
         isPushEnabled: async () => options.feature !== false,
@@ -362,6 +372,10 @@ function workerHarness(options = {}) {
     run: worker.processReminders,
     state: () => ({ status, sends }),
     finish: () => finish?.(),
+    databaseCalls: () => databaseCalls,
+    setPersonalFeature: (value) => {
+      personalFeature = value;
+    },
   };
 }
 test("concurrent worker runs claim a delivery once and never resend it", async () => {
@@ -432,6 +446,7 @@ test("all reminder routes authenticate before reading or mutating user data", as
   ]) {
     let calls = 0;
     let authorized = false;
+    let featureEnabled = true;
     const route = load(
       path,
       {
@@ -440,6 +455,12 @@ test("all reminder routes authenticate before reading or mutating user data", as
             if (!authorized)
               throw createError({ statusCode: 401, message: "Unauthorized" });
             return { user: { id: "session-user" } };
+          },
+        },
+        [`${depth}utils/reminders/feature`]: {
+          requirePersonalRemindersEnabled: async () => {
+            if (!featureEnabled)
+              throw createError({ statusCode: 503, message: "Disabled" });
           },
         },
         [`${depth}utils/reminders/service`]: {
@@ -460,35 +481,57 @@ test("all reminder routes authenticate before reading or mutating user data", as
     await assert.rejects(() => route.default({}), { statusCode: 401 });
     assert.equal(calls, 0);
     authorized = true;
+    featureEnabled = false;
+    await assert.rejects(() => route.default({}), { statusCode: 503 });
+    assert.equal(calls, 0);
+    featureEnabled = true;
     await route.default({});
     assert.equal(calls, 1);
   }
 });
 
-test("list route scopes both reminders and available animals to the authenticated user", async () => {
+const listQuery = load("../server/utils/reminders/list-query.ts", {
+  h3: { createError },
+});
+function listRouteHarness({ query = {}, total = 45 } = {}) {
+  const state = { reads: [], counts: [] };
+  const db = {
+    reminder: {
+      count: ({ where }) => {
+        assert.equal(where.AND[0].userId, "session-user");
+        assert.equal(where.AND[0].pet.OR[0].createdByUserId, "session-user");
+        const index = state.counts.length;
+        state.counts.push(where);
+        return [total, 41, 5, 7][index];
+      },
+      findMany: (options) => {
+        assert.equal(options.where.AND[0].userId, "session-user");
+        state.reads.push(options);
+        return Array.from(
+          { length: Math.min(options.take, total - options.skip) },
+          (_, index) => ({ id: `row-${options.skip + index}` }),
+        );
+      },
+    },
+    pet: {
+      findMany: ({ where }) => {
+        assert.equal(where.OR[1].owner.some.id, "session-user");
+        return [{ id: 12, name: "Oslo", type: "Chien", breed: null }];
+      },
+    },
+  };
   const route = load(
     "../server/api/reminders.get.ts",
     {
       "../utils/auth": {
         requireAuth: async () => ({ user: { id: "session-user" } }),
       },
+      "../utils/reminders/feature": {
+        requirePersonalRemindersEnabled: async () => {},
+      },
+      "../utils/reminders/list-query": listQuery,
       "../utils/prisma": {
-        prisma: {
-          $transaction: (values) => Promise.all(values),
-          reminder: {
-            findMany: ({ where }) => {
-              assert.equal(where.userId, "session-user");
-              assert.equal(where.pet.OR[0].createdByUserId, "session-user");
-              return [];
-            },
-          },
-          pet: {
-            findMany: ({ where }) => {
-              assert.equal(where.OR[1].owner.some.id, "session-user");
-              return [{ id: 12, name: "Oslo", type: "Chien", breed: null }];
-            },
-          },
-        },
+        prisma: { $transaction: (callback) => callback(db) },
       },
       "../utils/reminders/service": {
         reminderPetAccess: (id) => ({
@@ -497,12 +540,100 @@ test("list route scopes both reminders and available animals to the authenticate
         serializeReminder: (value) => value,
       },
     },
-    { defineEventHandler: (fn) => fn, setHeader: () => {} },
+    {
+      defineEventHandler: (fn) => fn,
+      setHeader: () => {},
+      getQuery: () => query,
+    },
   );
-  const result = await route.default({});
-  assert.equal(result.reminders.length, 0);
+  return { run: () => route.default({}), state };
+}
+test("list route scopes rows and aggregate counts, with twenty items by default", async () => {
+  const harness = listRouteHarness();
+  const result = await harness.run();
+  assert.equal(result.reminders.length, 20);
+  assert.equal(result.pagination.pageSize, 20);
+  assert.equal(result.pagination.total, 45);
+  assert.equal(result.pagination.totalPages, 3);
+  assert.equal(result.stats.upcoming, 41);
   assert.equal(result.pets[0].id, "12");
   assert.equal(result.pets[0].type, "dog");
+  assert.equal(harness.state.reads[0].skip, 0);
+  assert.equal(harness.state.reads[0].where.AND[1].cancelled, false);
+});
+test("all reminder tabs use backend pagination and stable date/id ordering", async () => {
+  for (const tab of ["upcoming", "past", "all"]) {
+    const harness = listRouteHarness({
+      query: { tab, page: "2", pageSize: "10" },
+    });
+    const result = await harness.run();
+    assert.equal(result.reminders.length, 10);
+    assert.equal(result.pagination.page, 2);
+    assert.equal(result.pagination.pageSize, 10);
+    const options = harness.state.reads[0];
+    assert.equal(options.skip, 10);
+    assert.equal(options.take, 10);
+    assert.equal(
+      options.orderBy[0].scheduledAt,
+      tab === "past" ? "desc" : "asc",
+    );
+    assert.equal(options.orderBy[1].id, tab === "past" ? "desc" : "asc");
+    assert.equal(options.where.AND.length, tab === "all" ? 1 : 2);
+    if (tab === "past")
+      assert.equal(options.where.AND[1].OR[0].cancelled, true);
+  }
+});
+test("server search filters all pages without affecting global statistics", async () => {
+  const harness = listRouteHarness({
+    query: { tab: "all", search: "  Oslo  " },
+    total: 1,
+  });
+  const result = await harness.run();
+  const search = harness.state.reads[0].where.AND[1].OR;
+  assert.equal(search[0].title.contains, "Oslo");
+  assert.equal(search[1].notes.contains, "Oslo");
+  assert.equal(search[2].pet.name.contains, "Oslo");
+  assert.equal(result.pagination.total, 1);
+  assert.equal(result.stats.upcoming, 41);
+  assert.ok(
+    harness.state.counts
+      .slice(1)
+      .every((where) => !JSON.stringify(where).includes('"contains"')),
+  );
+});
+test("page overflow after deletions clamps to the last page, empty results use page one", async () => {
+  const overflow = listRouteHarness({ query: { page: "99" } });
+  const last = await overflow.run();
+  assert.equal(last.pagination.page, 3);
+  assert.equal(last.reminders.length, 5);
+  assert.equal(overflow.state.reads[0].skip, 40);
+  const empty = await listRouteHarness({
+    query: { page: "99" },
+    total: 0,
+  }).run();
+  assert.equal(empty.pagination.page, 1);
+  assert.equal(empty.pagination.totalPages, 1);
+  assert.equal(empty.reminders.length, 0);
+});
+test("pagination validates page, size, tab and search query before database reads", async () => {
+  for (const query of [
+    { page: "0" },
+    { page: "-1" },
+    { page: "1.5" },
+    { page: ["1", "2"] },
+    { page: "1000001" },
+    { pageSize: "0" },
+    { pageSize: "101" },
+    { pageSize: ["20", "50"] },
+    { tab: "unknown" },
+    { search: ["a", "b"] },
+    { search: "x".repeat(201) },
+  ]) {
+    const harness = listRouteHarness({ query });
+    await assert.rejects(() => harness.run(), { statusCode: 400 });
+    assert.equal(harness.state.counts.length, 0);
+    assert.equal(harness.state.reads.length, 0);
+  }
 });
 
 test("worker plugin schedules, prevents overlapping runs and shuts down cleanly", async () => {
@@ -555,4 +686,104 @@ test("worker plugin schedules, prevents overlapping runs and shuts down cleanly"
   assert.equal(cleared, true);
   finish();
   await closing;
+});
+
+test("personal reminder flag fails closed and exposes a stable disabled error", async () => {
+  for (const enabled of [false, true, "error"]) {
+    const feature = load(
+      "../server/utils/reminders/feature.ts",
+      {
+        h3: { createError },
+        "../featureEnabled": {
+          isFeatureEnabled: async (key) => {
+            assert.equal(key, "personal-reminders");
+            if (enabled === "error") throw new Error("Unavailable");
+            return { enabled };
+          },
+        },
+      },
+      { console: { error() {} } },
+    );
+    assert.equal(await feature.isPersonalRemindersEnabled(), enabled === true);
+    if (enabled === true) await feature.requirePersonalRemindersEnabled();
+    else
+      await assert.rejects(
+        () => feature.requirePersonalRemindersEnabled(),
+        (error) => {
+          assert.equal(error.statusCode, 503);
+          assert.equal(error.data.code, "PERSONAL_REMINDERS_DISABLED");
+          return true;
+        },
+      );
+  }
+});
+test("disabled personal reminders leave the queue untouched and resume after reactivation", async () => {
+  const harness = workerHarness({ personalFeature: false });
+  await harness.run();
+  assert.deepEqual(harness.state(), { status: "pending", sends: 0 });
+  assert.equal(harness.databaseCalls(), 0);
+  harness.setPersonalFeature(true);
+  await harness.run();
+  assert.deepEqual(harness.state(), { status: "accepted", sends: 1 });
+});
+test("switching personal reminders off after a claim releases it without sending", async () => {
+  for (const stopAt of [2, 3, 4]) {
+    let checks = 0;
+    const harness = workerHarness({ personalFeature: () => ++checks < stopAt });
+    await harness.run();
+    assert.deepEqual(harness.state(), { status: "pending", sends: 0 });
+    harness.setPersonalFeature(true);
+    await harness.run();
+    assert.deepEqual(harness.state(), { status: "accepted", sends: 1 });
+  }
+});
+test("disabled flag blocks listing before reading reminders or animals", async () => {
+  const route = load(
+    "../server/api/reminders.get.ts",
+    {
+      "../utils/auth": { requireAuth: async () => ({ user: { id: "user" } }) },
+      "../utils/reminders/feature": {
+        requirePersonalRemindersEnabled: async () => {
+          throw createError({ statusCode: 503, message: "Disabled" });
+        },
+      },
+      "../utils/prisma": {
+        prisma: new Proxy(
+          {},
+          {
+            get() {
+              throw new Error("Unexpected database access");
+            },
+          },
+        ),
+      },
+      "../utils/reminders/service": {},
+      "../utils/reminders/list-query": listQuery,
+    },
+    { defineEventHandler: (fn) => fn },
+  );
+  await assert.rejects(() => route.default({}), { statusCode: 503 });
+});
+test("page middleware redirects disabled or unavailable reminders and allows enabled access", async () => {
+  for (const enabled of [true, false, "error"]) {
+    const middleware = load(
+      "../app/middleware/personal-reminders.ts",
+      {},
+      {
+        defineNuxtRouteMiddleware: (fn) => fn,
+        useRequestFetch: () => async (path) => {
+          assert.equal(path, "/api/public/features/personal-reminders");
+          if (enabled === "error") throw new Error("Unavailable");
+          return { enabled };
+        },
+        navigateTo: (path, options) => ({ path, ...options }),
+      },
+    );
+    const result = await middleware.default();
+    if (enabled === true) assert.equal(result, undefined);
+    else {
+      assert.equal(result.path, "/");
+      assert.equal(result.replace, true);
+    }
+  }
 });

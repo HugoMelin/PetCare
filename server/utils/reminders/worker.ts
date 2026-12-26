@@ -3,8 +3,19 @@ import { sendEmail } from "../resend";
 import { sendUserPush, isPushEnabled } from "../push";
 import { isEmailRemindersEnabled } from "../email-reminders";
 import { personalReminderEmail } from "../../mails/personal-reminder";
+import { isPersonalRemindersEnabled } from "./feature";
+
+async function canSendReminder(deliveryId: string) {
+  if (await isPersonalRemindersEnabled()) return true;
+  await prisma.reminderDelivery.updateMany({
+    where: { id: deliveryId, status: "sending" },
+    data: { status: "pending", error: null },
+  });
+  return false;
+}
 
 export async function processReminders() {
+  if (!(await isPersonalRemindersEnabled())) return;
   // An interrupted send is ambiguous: never retry it and risk notifying twice.
   await prisma.reminderDelivery.updateMany({
     where: {
@@ -20,6 +31,7 @@ export async function processReminders() {
     select: { id: true, reminderId: true, revision: true },
   });
   for (const candidate of candidates) {
+    if (!(await isPersonalRemindersEnabled())) return;
     const claimed = await prisma.$transaction(async (tx) => {
       // Same lock order as CRUD: parent then delivery, across all app instances.
       const parent = await tx.reminder.updateMany({
@@ -64,6 +76,7 @@ export async function processReminders() {
       });
     });
     if (!claimed) continue;
+    if (!(await canSendReminder(claimed.id))) return;
     let status = "skipped";
     let error: string | null = null;
     try {
@@ -93,6 +106,7 @@ export async function processReminders() {
             error = "E-mails désactivés ou adresse non vérifiée.";
           } else {
             if (!process.env.MAIL_FROM) throw new Error("Missing mail sender");
+            if (!(await canSendReminder(claimed.id))) return;
             const result = await sendEmail(
               process.env.MAIL_FROM,
               user.email,
@@ -113,6 +127,7 @@ export async function processReminders() {
           if (!(await isPushEnabled())) {
             error = "Notifications push désactivées.";
           } else {
+            if (!(await canSendReminder(claimed.id))) return;
             const results = await sendUserPush(user.id, {
               title: `PetCare — ${reminder.title}`,
               body: `${pet.name} · ${dateLabel}`,
