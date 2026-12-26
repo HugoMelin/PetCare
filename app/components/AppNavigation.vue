@@ -1,5 +1,12 @@
 <script setup>
-import { Home, Scale, Pill, PanelLeftOpen, PanelLeftClose } from "@lucide/vue";
+import {
+  Home,
+  Scale,
+  Pill,
+  CalendarDays,
+  PanelLeftOpen,
+  PanelLeftClose,
+} from "@lucide/vue";
 
 const isExpanded = ref(false);
 
@@ -7,6 +14,7 @@ const navItems = [
   { to: "/", label: "Dashboard", icon: Home },
   { to: "/poids", label: "Poids", icon: Scale },
   { to: "/medicaments", label: "Médicaments", icon: Pill },
+  { to: "/rappels", label: "Rappels", icon: CalendarDays },
 ];
 
 const route = useRoute();
@@ -26,7 +34,7 @@ const isActive = (path) => {
   <nav
     class="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-20"
   >
-    <div class="grid grid-cols-3 gap-1">
+    <div class="grid grid-cols-4 gap-1">
       <NuxtLink
         v-for="item in navItems"
         :key="item.to"

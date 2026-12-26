@@ -1,7 +1,7 @@
 {
   "name": "petCare-nuxt",
   "type": "module",
-  "version": "0.11.1",
+  "version": "0.12.0",
   "private": true,
   "scripts": {
     "build": "nuxt build",
@@ -21,7 +21,7 @@
     "test:communications": "node --test tests/communications.test.mjs"
   },
   "dependencies": {
-    "@lucide/vue": "^1.57.0",
+    "@lucide/vue": "^1.96.0",
     "@nuxt/eslint": "^1.11.0",
     "@nuxt/image": "^2.0.0",
     "@nuxtjs/tailwindcss": "^6.14.0",
@@ -40,7 +40,7 @@
     "nuxt": "^4.2.1",
     "nuxt-lucide-icons": "^2.0.0",
     "pinia": "^3.0.4",
-    "reka-ui": "^2.11.0",
+    "reka-ui": "^2.13.0",
     "resend": "^6.12.2",
     "shadcn-nuxt": "^2.6.2",
     "tailwind-merge": "^3.5.0",
