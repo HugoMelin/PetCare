@@ -14,6 +14,8 @@ import {
 } from "@lucide/vue";
 import { toast } from "vue-sonner";
 import { Button } from "~/components/ui/button";
+import { Pagination } from "~/components/ui/pagination";
+import type { LocationQueryRaw } from "vue-router";
 import ReminderFormDialog from "~/components/rappels/ReminderFormDialog.vue";
 import {
   Dialog,
@@ -32,21 +34,99 @@ import {
 import type {
   Reminder,
   ReminderInput,
+  ReminderListTab,
   RemindersResponse,
 } from "~~/shared/types/reminder";
 
+definePageMeta({ middleware: ["personal-reminders"] });
 useHead({ title: "Mes rappels — PetCare" });
-const { data, status, error, refresh } =
-  await useFetch<RemindersResponse>("/api/reminders");
-const reminders = ref<Reminder[]>([]);
+const route = useRoute();
+const router = useRouter();
+const positiveInteger = (value: unknown, fallback: number, max: number) =>
+  typeof value === "string" &&
+  /^[1-9]\d*$/.test(value) &&
+  Number.isSafeInteger(Number(value)) &&
+  Number(value) <= max
+    ? Number(value)
+    : fallback;
+const page = computed(() => positiveInteger(route.query.page, 1, 1000000));
+const pageSize = computed(() => positiveInteger(route.query.pageSize, 20, 100));
+function updateListQuery(query: LocationQueryRaw, replace = false) {
+  const location = { query: { ...route.query, ...query }, hash: route.hash };
+  return replace ? router.replace(location) : router.push(location);
+}
+const filter = computed({
+  get: (): ReminderListTab =>
+    route.query.tab === "past" || route.query.tab === "all"
+      ? route.query.tab
+      : "upcoming",
+  set: (tab: ReminderListTab) => {
+    if (tab !== filter.value) void updateListQuery({ tab, page: undefined });
+  },
+});
+const searchQuery = computed(() =>
+  typeof route.query.search === "string"
+    ? route.query.search.slice(0, 200).trim()
+    : "",
+);
+const search = ref(searchQuery.value);
+let searchTimeout: ReturnType<typeof setTimeout> | undefined;
+watch(search, (value) => {
+  clearTimeout(searchTimeout);
+  if (value.trim() === searchQuery.value) return;
+  searchTimeout = setTimeout(() => {
+    void updateListQuery(
+      { search: value.trim() || undefined, page: undefined },
+      true,
+    );
+  }, 300);
+});
+watch(searchQuery, (value) => {
+  clearTimeout(searchTimeout);
+  search.value = value;
+});
+function changePageSize(value: number) {
+  void updateListQuery({ pageSize: String(value), page: undefined });
+}
+const listQuery = computed(() => ({
+  page: page.value,
+  pageSize: pageSize.value,
+  tab: filter.value,
+  search: searchQuery.value || undefined,
+}));
+const { data, status, error, refresh } = await useFetch<RemindersResponse>(
+  "/api/reminders",
+  { query: listQuery },
+);
+const visibleReminders = computed(() => data.value?.reminders ?? []);
+const pets = computed(() => data.value?.pets ?? []);
+const pagination = computed(
+  () =>
+    data.value?.pagination ?? {
+      page: 1,
+      pageSize: pageSize.value,
+      total: 0,
+      totalPages: 1,
+    },
+);
 watch(
   data,
   (value) => {
-    if (value) reminders.value = structuredClone(toRaw(value.reminders));
+    if (import.meta.client && value && value.pagination.page !== page.value) {
+      void updateListQuery(
+        {
+          page: value.pagination.page === 1 ? undefined : value.pagination.page,
+        },
+        true,
+      );
+    }
   },
   { immediate: true },
 );
-const pets = computed(() => data.value?.pets ?? []);
+function goToPage(value: number) {
+  if (status.value === "pending") return;
+  void updateListQuery({ page: value === 1 ? undefined : value });
+}
 const referenceTime = ref(Date.now());
 watch(
   data,
@@ -60,73 +140,35 @@ onMounted(() => {
   referenceTime.value = Date.now();
   timer = setInterval(() => {
     referenceTime.value = Date.now();
+    if (status.value !== "pending") void refresh();
   }, 60000);
 });
-onUnmounted(() => clearInterval(timer));
-const route = useRoute();
-const router = useRouter();
-const filter = computed({
-  get: () =>
-    route.query.tab === "past" || route.query.tab === "all"
-      ? route.query.tab
-      : "upcoming",
-  set: (tab: string) => {
-    if (tab === filter.value) return;
-    void router.push({
-      query: { ...route.query, tab },
-      hash: route.hash,
-    });
-  },
+onUnmounted(() => {
+  clearInterval(timer);
+  clearTimeout(searchTimeout);
 });
-const search = ref("");
 const filters = [
   { value: "upcoming", label: "À venir" },
   { value: "past", label: "Passés" },
   { value: "all", label: "Tous" },
-];
-const isUpcoming = (r: Reminder) =>
-  !r.cancelled && Date.parse(r.scheduledAt) >= referenceTime.value;
-const upcoming = computed(() => reminders.value.filter(isUpcoming));
+] as const;
+const isUpcoming = (reminder: Reminder) =>
+  !reminder.cancelled &&
+  Date.parse(reminder.scheduledAt) >= referenceTime.value;
 const stats = computed(() => [
-  { label: "À venir", value: upcoming.value.length, icon: CalendarDays },
+  {
+    label: "À venir",
+    value: data.value?.stats.upcoming ?? 0,
+    icon: CalendarDays,
+  },
   {
     label: "Dans les 7 jours",
-    value: upcoming.value.filter(
-      (r) => Date.parse(r.scheduledAt) <= referenceTime.value + 7 * 86400000,
-    ).length,
+    value: data.value?.stats.week ?? 0,
     icon: Clock,
   },
-  {
-    label: "Passés",
-    value: reminders.value.length - upcoming.value.length,
-    icon: Check,
-  },
+  { label: "Passés", value: data.value?.stats.past ?? 0, icon: Check },
 ]);
-const petFor = (id: string) => pets.value.find((p) => p.id === id);
-const normalized = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("fr-FR");
-const visibleReminders = computed(() =>
-  reminders.value
-    .filter((r) => {
-      const matchesFilter =
-        filter.value === "all" ||
-        (filter.value === "upcoming" ? isUpcoming(r) : !isUpcoming(r));
-      return (
-        matchesFilter &&
-        normalized(
-          `${r.title} ${petFor(r.petId)?.name ?? ""} ${r.notes}`,
-        ).includes(normalized(search.value.trim()))
-      );
-    })
-    .sort(
-      (a, b) =>
-        (Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt)) *
-        (filter.value === "past" ? -1 : 1),
-    ),
-);
+const petFor = (id: string) => pets.value.find((pet) => pet.id === id);
 const noticeOptions = [
   { value: 1440, label: "La veille" },
   { value: 60, label: "1 heure avant" },
@@ -184,15 +226,13 @@ async function saveReminder(value: ReminderInput) {
           method: "POST",
           body: value,
         });
-    if (previous)
-      reminders.value = reminders.value.map((r) =>
-        r.id === previous.id ? item : r,
-      );
-    else reminders.value.push(item);
-    referenceTime.value = Date.now();
-    filter.value = isUpcoming(item) ? "upcoming" : "past";
+    clearTimeout(searchTimeout);
     search.value = "";
+    const tab = isUpcoming(item) ? "upcoming" : "past";
     modalOpen.value = false;
+    if (filter.value !== tab || page.value !== 1 || searchQuery.value) {
+      await updateListQuery({ tab, page: undefined, search: undefined });
+    } else await refresh();
     toast.success(previous ? "Rappel modifié." : "Rappel créé.");
   } catch (error) {
     saveError.value = errorMessage(error);
@@ -216,17 +256,13 @@ async function confirmAction() {
   try {
     if (kind === "delete") {
       await $fetch(`/api/reminders/${reminder.id}`, { method: "DELETE" });
-      reminders.value = reminders.value.filter((r) => r.id !== reminder.id);
     } else {
-      const updated = await $fetch<Reminder>(
-        `/api/reminders/${reminder.id}/cancel`,
-        { method: "POST" },
-      );
-      reminders.value = reminders.value.map((r) =>
-        r.id === reminder.id ? updated : r,
-      );
+      await $fetch<Reminder>(`/api/reminders/${reminder.id}/cancel`, {
+        method: "POST",
+      });
     }
     action.value = null;
+    await refresh();
     toast.success(
       kind === "delete"
         ? "Rappel supprimé."
@@ -260,7 +296,7 @@ async function confirmAction() {
     </header>
 
     <div
-      v-if="status === 'pending'"
+      v-if="status === 'pending' && !data"
       role="status"
       class="rounded-lg bg-white shadow-[0_2px_5px_rgb(0_0_0/0.09)] p-10 text-center text-gray-500"
     >
@@ -347,6 +383,7 @@ async function confirmAction() {
               >Rechercher un rappel</span
             ><input
               v-model="search"
+              maxlength="200"
               type="search"
               placeholder="Rechercher un rappel…"
               class="min-w-0 w-full sm:w-48 py-2 text-xs bg-transparent outline-none focus-visible:outline-none"
@@ -362,7 +399,7 @@ async function confirmAction() {
                     ? "Historique"
                     : "Tous les rappels"
               }}
-              · {{ visibleReminders.length }}
+              · {{ pagination.total }}
             </p>
             <article
               v-for="reminder in visibleReminders"
@@ -478,6 +515,16 @@ async function confirmAction() {
             </p>
           </div>
         </div>
+        <Pagination
+          :page="pagination.page"
+          :page-size="pagination.pageSize"
+          :total="pagination.total"
+          :loading="status === 'pending'"
+          label="Pagination des rappels"
+          class="border-t border-gray-100 p-4 sm:px-5"
+          @update:page="goToPage"
+          @update:page-size="changePageSize"
+        />
       </section>
       <aside
         class="rounded-lg bg-white shadow-[0_2px_5px_rgb(0_0_0/0.09)] p-5 flex gap-3"
