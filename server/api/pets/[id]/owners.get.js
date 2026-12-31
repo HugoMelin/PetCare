@@ -17,5 +17,11 @@ export default defineEventHandler(async (event) => {
 
   const owners = await getPetOwners(id);
 
+  if (getQuery(event).forSharing === "true") {
+    setHeader(event, "Cache-Control", "no-store");
+    return owners
+      .filter((owner) => owner.id !== session.user.id)
+      .map(({ id, name }) => ({ id, name }));
+  }
   return owners;
 });

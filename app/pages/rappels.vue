@@ -17,6 +17,7 @@ import { Button } from "~/components/ui/button";
 import { Pagination } from "~/components/ui/pagination";
 import type { LocationQueryRaw } from "vue-router";
 import ReminderFormDialog from "~/components/rappels/ReminderFormDialog.vue";
+import ReminderDetailDialog from "~/components/rappels/ReminderDetailDialog.vue";
 import {
   Dialog,
   DialogContent,
@@ -193,10 +194,24 @@ const formatTime = (date: string) =>
 const modalOpen = ref(false);
 const editingReminder = ref<Reminder | null>(null);
 function openForm(reminder?: Reminder) {
+  if (reminder && !reminder.canManage) return;
   saveError.value = "";
   editingReminder.value = reminder ?? null;
   modalOpen.value = true;
 }
+const viewingReminder = ref<Reminder | null>(null);
+const detailOpen = computed({
+  get: () => !!viewingReminder.value,
+  set: (open) => {
+    if (!open) viewingReminder.value = null;
+  },
+});
+// Resolve details from refreshed data so revocation or edits do not leave stale content open.
+watch(data, (value) => {
+  if (viewingReminder.value)
+    viewingReminder.value =
+      value?.reminders.find((r) => r.id === viewingReminder.value?.id) ?? null;
+});
 const isSaving = ref(false);
 const saveError = ref("");
 const isActionPending = ref(false);
@@ -423,7 +438,26 @@ async function confirmAction() {
                 class="row-span-2 h-[39px] w-[39px] rounded-[7px] text-2xl sm:h-[42px] sm:w-[42px]"
               />
               <div class="col-start-2 min-w-0 flex-1">
-                <h3 class="font-bold text-sm">{{ reminder.title }}</h3>
+                <h3 class="font-bold text-sm">
+                  <button
+                    type="button"
+                    class="text-left underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                    @click="viewingReminder = reminder"
+                  >
+                    {{ reminder.title }}
+                  </button>
+                </h3>
+                <p v-if="reminder.isShared" class="mt-1 text-xs text-primary">
+                  Partagé<span v-if="!reminder.canManage">
+                    par {{ reminder.creator.name }}</span
+                  >
+                  <span v-else>
+                    avec
+                    {{
+                      reminder.recipients?.map((r) => r.name).join(", ")
+                    }}</span
+                  >
+                </p>
                 <div
                   class="flex flex-wrap gap-x-2 gap-y-1 text-xs text-gray-500 mt-1"
                 >
@@ -467,7 +501,10 @@ async function confirmAction() {
                       : "Passé"
                 }}</span
               >
-              <div class="col-start-3 row-start-1 self-start sm:self-auto">
+              <div
+                v-if="reminder.canManage"
+                class="col-start-3 row-start-1 self-start sm:self-auto"
+              >
                 <DropdownMenu>
                   <DropdownMenuTrigger as-child>
                     <button
@@ -542,6 +579,11 @@ async function confirmAction() {
       </aside>
     </template>
 
+    <ReminderDetailDialog
+      v-model:open="detailOpen"
+      :reminder="viewingReminder"
+      :pet="petFor(viewingReminder?.petId ?? '')"
+    />
     <ReminderFormDialog
       v-model:open="modalOpen"
       :pets="pets"

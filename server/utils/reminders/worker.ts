@@ -51,18 +51,19 @@ export async function processReminders() {
       return tx.reminderDelivery.findUniqueOrThrow({
         where: { id: candidate.id },
         include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              emailVerified: true,
+              banned: true,
+              wantsRemindersMails: true,
+            },
+          },
           reminder: {
             include: {
-              user: {
-                select: {
-                  id: true,
-                  name: true,
-                  email: true,
-                  emailVerified: true,
-                  banned: true,
-                  wantsRemindersMails: true,
-                },
-              },
+              recipients: { select: { userId: true } },
               pet: {
                 select: {
                   name: true,
@@ -81,14 +82,23 @@ export async function processReminders() {
     let error: string | null = null;
     try {
       const { reminder } = claimed;
-      const { user, pet } = reminder;
+      const { user } = claimed;
+      const { pet } = reminder;
+      const isParticipant =
+        reminder.userId === user.id ||
+        reminder.recipients.some((r) => r.userId === user.id);
       const ownsPet =
         pet.createdByUserId === user.id ||
         pet.owner.some((owner) => owner.id === user.id);
       const expiresAt =
         reminder.scheduledAt.getTime() +
         (claimed.noticeMinutes === 0 ? 5 * 60000 : 0);
-      if (user.banned || !ownsPet || Date.now() >= expiresAt) {
+      if (
+        user.banned ||
+        !ownsPet ||
+        !isParticipant ||
+        Date.now() >= expiresAt
+      ) {
         error =
           "Compte indisponible, accès à l’animal retiré ou rendez-vous dépassé.";
       } else {
