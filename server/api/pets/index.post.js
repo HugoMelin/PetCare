@@ -1,23 +1,30 @@
-import { createPet } from "../../utils/pets";
+import {
+  photoSelection,
+  serializePetPhoto,
+} from "../../utils/pet-photo-meta.mjs";
 import { requireAuth } from "../../utils/auth";
+import { prisma } from "../../utils/prisma";
+import { readPetPayload } from "../../utils/pet-photo";
 
 export default defineEventHandler(async (event) => {
-  await requireAuth(event);
-  const session = event.context.session;
-
-  const body = await readBody(event);
-
-  if (!body.name) {
+  const { user } = await requireAuth(event);
+  const { data, photo } = await readPetPayload(event);
+  if (!data.name)
     throw createError({
       statusCode: 400,
-      message: "Le nom de l'animal est requis",
+      message: "Le nom de l’animal est requis.",
     });
-  }
-
-  const newPet = await createPet({
-    ...body,
-    userId: session.user.id,
-  });
-
-  return newPet;
+  const pet = await prisma.$transaction((tx) =>
+    tx.pet.create({
+      data: {
+        ...data,
+        createdByUserId: user.id,
+        owner: { connect: { id: user.id } },
+        ...(photo ? { photo: { create: photo } } : {}),
+      },
+      include: { photo: photoSelection },
+    }),
+  );
+  setResponseStatus(event, 201);
+  return serializePetPhoto(pet);
 });

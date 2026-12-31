@@ -47,6 +47,9 @@ jobs:
       - name: Test personal reminders
         run: npm run test:reminders
 
+      - name: Test pet photos
+        run: npm run test:pet-photos
+
       - name: Prisma generate
         run: npx prisma generate
         env:

@@ -7,6 +7,7 @@ const props = defineProps<{
   defaultValue?: string | number;
   modelValue?: string | number;
   class?: HTMLAttributes["class"];
+  type?: string;
 }>();
 
 const emits = defineEmits<{
@@ -21,7 +22,20 @@ const modelValue = useVModel(props, "modelValue", emits, {
 
 <template>
   <input
+    v-if="props.type === 'file'"
+    type="file"
+    data-slot="input"
+    :class="
+      cn(
+        'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm file:mr-3 file:border-0 file:bg-transparent file:text-sm file:font-medium disabled:opacity-50',
+        props.class,
+      )
+    "
+  />
+  <input
+    v-else
     v-model="modelValue"
+    :type="props.type"
     data-slot="input"
     :class="
       cn(

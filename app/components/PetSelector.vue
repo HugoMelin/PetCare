@@ -26,6 +26,11 @@ onUnmounted(() => {
       class="flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors min-w-[140px] sm:min-w-[180px] max-h-[60px]"
       @click="isOpen = !isOpen"
     >
+      <PetAvatar
+        v-if="selectedPet"
+        :pet="selectedPet"
+        class="w-8 h-8 text-xl bg-primary/10"
+      />
       <div class="flex-1 text-left overflow-hidden">
         <p
           v-if="selectedPet"
@@ -62,19 +67,23 @@ onUnmounted(() => {
           v-for="petItem in pets"
           :key="petItem.id"
           class="w-full text-left px-4 py-2 hover:bg-gray-100 transition-colors flex items-center justify-between relative"
-          :class="selectedPet.id === petItem.id ? 'bg-[#269394]/5' : ''"
+          :class="selectedPet?.id === petItem.id ? 'bg-[#269394]/5' : ''"
           @click="
             selectedPet = petItem;
             isOpen = false;
             navigateTo('/');
           "
         >
-          <div class="flex flex-col">
+          <PetAvatar
+            :pet="petItem"
+            class="w-8 h-8 text-xl mr-2 bg-primary/10"
+          />
+          <div class="flex flex-col flex-1 min-w-0">
             <span class="font-medium text-gray-900">{{ petItem.name }}</span>
             <span class="text-xs text-gray-500">{{ petItem.breed }}</span>
           </div>
           <div
-            v-if="selectedPet.id === petItem.id"
+            v-if="selectedPet?.id === petItem.id"
             class="w-3 h-3 rounded-full bg-primary"
           />
         </button>

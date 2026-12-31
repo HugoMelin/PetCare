@@ -1,4 +1,5 @@
 export interface ReminderPet {
+  photoUrl?: string | null;
   id: string;
   name: string;
   type: "dog" | "cat" | "other";
