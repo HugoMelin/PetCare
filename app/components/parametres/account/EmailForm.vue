@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import Button from "~/components/ui/button/Button.vue";
 import { toast } from "vue-sonner";
-import { Input, Label } from "~/components/ui/Form";
+import { FormInput as Input, Label } from "~/components/ui/Form";
 import { Spinner } from "~/components/ui/spinner";
 import { updateEmail } from "~/lib/auth-client";
 const props = withDefaults(defineProps<{ user?: { email: string } | null }>(), {
