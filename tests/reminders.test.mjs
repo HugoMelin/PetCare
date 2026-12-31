@@ -119,7 +119,7 @@ test("an appointment too soon for every selected alert is rejected", () => {
 
 const { personalReminderEmail } = load(
   "../server/mails/personal-reminder.ts",
-  {},
+  { "./email-card": load("../server/mails/email-card.ts", {}, { URL }) },
   { URL },
 );
 test("personal reminder email escapes all user content and rejects non-HTTP links", () => {
@@ -151,6 +151,7 @@ function serviceHarness({
   owner = true,
   userId = "user-1",
   sending = false,
+  shareSending = false,
   cancelled = false,
   recipients = [],
   failSharing = false,
@@ -224,6 +225,8 @@ function serviceHarness({
       },
     },
     reminderRecipient: {
+      count: async () => (shareSending ? 1 : 0),
+      updateMany: async () => {},
       deleteMany: async ({ where }) => {
         shares = shares.filter((id) => !where.userId.in.includes(id));
       },
@@ -427,6 +430,9 @@ function workerHarness(options = {}) {
     "../server/utils/reminders/worker.ts",
     {
       "../prisma": { prisma: db },
+      "./sharing-notifications": {
+        processReminderSharingNotifications: async () => {},
+      },
       "./feature": {
         isPersonalRemindersEnabled: async () =>
           typeof personalFeature === "function"
@@ -1173,4 +1179,20 @@ test("sharing owner lookup authenticates, checks animal access and returns only 
   assert.deepEqual(JSON.parse(JSON.stringify(result)), [
     { id: "recipient", name: "Alex" },
   ]);
+});
+
+test("an in-flight share notification blocks edits, cancellation and deletion", async () => {
+  for (const operation of [
+    "updateReminder",
+    "cancelReminder",
+    "deleteReminder",
+  ]) {
+    const h = serviceHarness({ shareSending: true });
+    await assert.rejects(
+      () => h.service[operation]("user-1", "reminder-1", future()),
+      { statusCode: 409 },
+    );
+    assert.equal(h.state().deleted, false);
+    assert.equal(h.state().row.revision, 1);
+  }
 });

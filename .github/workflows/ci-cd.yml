@@ -41,6 +41,9 @@ jobs:
       - name: Check formatting
         run: npm run format
 
+      - name: Test email templates
+        run: npm run test:emails
+
       - name: Test push notifications
         run: npm run test:push
 

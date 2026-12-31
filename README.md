@@ -222,9 +222,11 @@ Les API de création et modification acceptent `recipientIds`. À la création, 
 
 Les alertes sont suivies par rappel, révision, destinataire, délai et canal. Un changement de partage seul ne reprogramme pas les autres participants. Un retrait puis ajout ne renvoie pas les alertes déjà traitées. Le retrait d’accès à l’animal supprime les partages et annule les alertes en attente de la personne concernée ; un nouvel accès à l’animal ne restaure pas les anciens partages. Les échecs d’envoi restent sans relance automatique, comme auparavant.
 
+Lors d’un nouveau partage, une notification est mise en file dans la même transaction et traitée par le worker existant (cycle de 30 secondes). Le destinataire reçoit « X a partagé un rappel pour votre animal Y » en push si un appareil est abonné. Si les push sont désactivés ou qu’aucun abonnement actif ne subsiste, un e-mail reprend le modèle des rappels personnels, sous réserve d’une adresse vérifiée, des préférences e-mail et du canal activé. Une modification ordinaire ne renvoie pas cette annonce ; un retrait puis un nouveau partage explicite en crée une nouvelle. Les partages révoqués ou annulés avant traitement ne notifient pas. Aucun repli par e-mail après un échec push ambigu, pour éviter deux notifications.
+
 ### Déploiement
 
-Arrêter les instances de l’application et leurs workers, appliquer `npx prisma migrate deploy`, puis démarrer la nouvelle version avec le client généré par `npx prisma generate`. La migration `20261231130000_share_personal_reminders` conserve les rappels existants privés et affecte leurs notifications existantes au créateur, sans changer leurs états. Ne pas faire tourner un ancien worker pendant ou après cette migration. Vérifier ensuite un rappel privé et un rappel partagé avec deux comptes.
+Arrêter les instances de l’application et leurs workers, appliquer `npx prisma migrate deploy`, puis démarrer la nouvelle version avec le client généré par `npx prisma generate`. La migration `20261231130000_share_personal_reminders` conserve les rappels existants privés et affecte leurs notifications existantes au créateur, sans changer leurs états. La migration `20261231140000_add_reminder_share_notifications` ajoute le suivi des annonces de partage ; les partages déjà présents sont marqués comme ignorés pour ne pas envoyer d’annonce rétroactive. Ne pas faire tourner un ancien worker pendant ou après ces migrations. Vérifier ensuite un rappel privé et un rappel partagé avec deux comptes.
 
 ### Tests
 
@@ -240,3 +242,11 @@ docker compose -p petcare-reminders-test -f tests/fixtures/reminders.mysql.compo
 ```
 
 Sans `REMINDER_TEST_MYSQL_PORT`, le test d’intégration est ignoré. La fixture utilise un mot de passe réservé aux tests et un stockage temporaire en mémoire, sans volume de la base du projet.
+
+## Gabarit des e-mails
+
+Tous les e-mails HTML de PetCare utilisent `emailCard` dans `server/mails/email-card.ts` : carte de 640 px maximum, header turquoise, footer et bouton optionnel. Les modèles de rappels, communications, sécurité du compte et feedback gardent leur contenu spécifique. Le feedback conserve également sa version texte et son adresse de réponse.
+
+Pour ajouter un e-mail, appeler `emailCard({ title, heading, bodyRows, footerHtml, action })`. Seuls `title` et `bodyRows` sont obligatoires. `bodyRows` contient des lignes `<tr>` générées par le modèle, et `footerHtml` son contenu de pied de page ; ces emplacements acceptent du HTML de confiance. Toujours échapper les données variables avec `escapeEmailHtml` avant de les insérer. Le titre et le libellé du bouton sont échappés automatiquement. `emailUrl` construit les liens HTTP(S) ; une URL de bouton invalide masque le bouton et son lien de secours.
+
+Vérifications : `npm run test:emails`. Ces tests couvrent les différents modèles, les liens d’authentification, les données HTML et le feedback texte/HTML.

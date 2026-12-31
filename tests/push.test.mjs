@@ -1616,7 +1616,7 @@ test("disabled customization rejects explicit preferences but permits normal med
 test("medication email labels reflect remaining Paris calendar days", () => {
   const { medicationsReminderEmail } = load(
     "../server/mails/medications-reminder.ts",
-    {},
+    { "./email-card": load("../server/mails/email-card.ts", {}, { URL }) },
     { process: { env: { CLIENT_URL: "https://example.com" } } },
   );
   const render = (nextDoseDate, now, extra = {}) =>

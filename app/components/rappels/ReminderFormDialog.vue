@@ -256,7 +256,9 @@ function save() {
             </label>
             <p class="text-xs text-gray-500">
               Les destinataires peuvent consulter ce rappel et recevoir ses
-              alertes selon leurs préférences. Vous seul pouvez le gérer.
+              alertes selon leurs préférences. Ils sont avertis du partage par
+              notification, ou par e-mail si les notifications sont désactivées.
+              Vous seul pouvez le gérer.
             </p>
             <p v-if="!canAddRecipients" class="text-xs text-gray-500">
               Vous pouvez retirer des destinataires. L’ajout est réservé aux

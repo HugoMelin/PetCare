@@ -60,7 +60,7 @@ test(
       const migrations = new URL("../prisma/migrations/", import.meta.url);
       const sharingMigration = "20261231130000_share_personal_reminders";
       for (const migration of readdirSync(migrations).sort()) {
-        if (migration === sharingMigration || !/^\d/.test(migration)) continue;
+        if (migration >= sharingMigration || !/^\d/.test(migration)) continue;
         await connection.query(
           readFileSync(
             new URL(`${migration}/migration.sql`, migrations),
@@ -122,6 +122,26 @@ test(
 
       const { PrismaClient } = await createJiti(import.meta.url).import(
         "../generated/prisma/client.ts",
+      );
+      await connection.query(
+        "INSERT INTO ReminderRecipient (reminderId, userId) VALUES ('legacy', 'creator')",
+      );
+      for (const migration of readdirSync(migrations).sort()) {
+        if (/^\d/.test(migration) && migration > sharingMigration) {
+          await connection.query(
+            readFileSync(
+              new URL(`${migration}/migration.sql`, migrations),
+              "utf8",
+            ),
+          );
+        }
+      }
+      const existingShares = await connection.query(
+        "SELECT notificationStatus FROM ReminderRecipient WHERE reminderId = 'legacy'",
+      );
+      assert.equal(existingShares[0].notificationStatus, "skipped");
+      await connection.query(
+        "DELETE FROM ReminderRecipient WHERE reminderId = 'legacy'",
       );
       prisma = new PrismaClient({
         adapter: new PrismaMariaDb({
@@ -246,6 +266,9 @@ test(
             "../server/utils/reminders/worker.ts",
             {
               "../prisma": { prisma },
+              "./sharing-notifications": {
+                processReminderSharingNotifications: async () => {},
+              },
               "./feature": { isPersonalRemindersEnabled: async () => true },
               "../email-reminders": {
                 isEmailRemindersEnabled: async () => true,
@@ -290,6 +313,117 @@ test(
           });
           await worker.processReminders();
           assert.equal(addresses.length, 3);
+        },
+      );
+
+      await t.test(
+        "share notifications choose push or email once, and edits do not reannounce the share",
+        async () => {
+          const notifications = [];
+          const sharingWorker = load(
+            "../server/utils/reminders/sharing-notifications.ts",
+            {
+              "../prisma": { prisma },
+              "./feature": { isPersonalRemindersEnabled: async () => true },
+              "../push": {
+                isPushEnabled: async () => true,
+                sendUserPush: async (id, notification) => {
+                  if (id !== "recipient") return [];
+                  notifications.push({ id, channel: "push", notification });
+                  return [{ subscriptionId: "device", status: "accepted" }];
+                },
+              },
+              "../email-reminders": {
+                isEmailRemindersEnabled: async () => true,
+              },
+              "../resend": {
+                sendEmail: async (_from, email, subject) => {
+                  notifications.push({ email, channel: "email", subject });
+                  return { error: null };
+                },
+              },
+              "../../mails/personal-reminder": {
+                personalReminderEmail: () => "test",
+              },
+            },
+            { process: { env: { MAIL_FROM: "test@example.test" } } },
+          );
+          assert.equal(
+            await prisma.reminderRecipient.count({
+              where: { reminderId: reminder.id, notificationStatus: "pending" },
+            }),
+            2,
+          );
+          await Promise.all([
+            sharingWorker.processReminderSharingNotifications(),
+            sharingWorker.processReminderSharingNotifications(),
+          ]);
+          await sharingWorker.processReminderSharingNotifications();
+          assert.equal(notifications.length, 2);
+          assert.equal(
+            notifications.filter((n) => n.channel === "push").length,
+            1,
+          );
+          assert.equal(
+            notifications.filter((n) => n.channel === "email").length,
+            1,
+          );
+          assert.equal(
+            await prisma.reminderRecipient.count({
+              where: {
+                reminderId: reminder.id,
+                notificationStatus: "accepted",
+              },
+            }),
+            2,
+          );
+          await service.updateReminder("creator", reminder.id, {
+            ...input,
+            title: "Nouvel intitulé",
+          });
+          await sharingWorker.processReminderSharingNotifications();
+          assert.equal(notifications.length, 2);
+          await service.updateReminder("creator", reminder.id, {
+            ...input,
+            recipientIds: ["other"],
+          });
+          await service.updateReminder("creator", reminder.id, {
+            ...input,
+            recipientIds: ["recipient", "other"],
+          });
+          await sharingWorker.processReminderSharingNotifications();
+          assert.equal(notifications.length, 3);
+          await prisma.reminderRecipient.updateMany({
+            where: { reminderId: reminder.id, userId: "recipient" },
+            data: { notificationStatus: "sending" },
+          });
+          await assert.rejects(
+            () => service.updateReminder("creator", reminder.id, input),
+            { statusCode: 409 },
+          );
+          await assert.rejects(() => pets.removePetOwner(1, "recipient"), {
+            statusCode: 409,
+          });
+          await prisma.reminderRecipient.updateMany({
+            where: { reminderId: reminder.id },
+            data: { notificationStatus: "accepted" },
+          });
+          const cancelled = await service.createReminder("creator", {
+            ...input,
+            recipientIds: ["other"],
+          });
+          await service.cancelReminder("creator", cancelled.id);
+          await sharingWorker.processReminderSharingNotifications();
+          assert.equal(notifications.length, 3);
+          assert.equal(
+            await prisma.reminderRecipient.count({
+              where: {
+                reminderId: cancelled.id,
+                notificationStatus: "cancelled",
+              },
+            }),
+            1,
+          );
         },
       );
 

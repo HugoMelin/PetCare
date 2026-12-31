@@ -163,13 +163,20 @@ export const removePetOwner = async (petId, ownerUserId, db = prisma) => {
       });
     }
     if (
-      await tx.reminderDelivery.count({
+      (await tx.reminderDelivery.count({
         where: {
           reminder: { petId: id },
           userId: ownerUserId,
           status: "sending",
         },
-      })
+      })) ||
+      (await tx.reminderRecipient.count({
+        where: {
+          reminder: { petId: id },
+          userId: ownerUserId,
+          notificationStatus: "sending",
+        },
+      }))
     ) {
       throw createError({
         statusCode: 409,
