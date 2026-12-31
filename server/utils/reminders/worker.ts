@@ -1,4 +1,5 @@
 import { prisma } from "../prisma";
+import { processReminderSharingNotifications } from "./sharing-notifications";
 import { sendEmail } from "../resend";
 import { sendUserPush, isPushEnabled } from "../push";
 import { isEmailRemindersEnabled } from "../email-reminders";
@@ -16,6 +17,7 @@ async function canSendReminder(deliveryId: string) {
 
 export async function processReminders() {
   if (!(await isPersonalRemindersEnabled())) return;
+  await processReminderSharingNotifications();
   // An interrupted send is ambiguous: never retry it and risk notifying twice.
   await prisma.reminderDelivery.updateMany({
     where: {
@@ -63,6 +65,7 @@ export async function processReminders() {
           },
           reminder: {
             include: {
+              user: { select: { name: true } },
               recipients: { select: { userId: true } },
               pet: {
                 select: {
@@ -127,6 +130,9 @@ export async function processReminders() {
                 dateLabel,
                 notes: reminder.notes,
                 clientName: user.name,
+                ...(reminder.userId !== user.id
+                  ? { sharedBy: reminder.user.name }
+                  : {}),
                 appUrl: process.env.CLIENT_URL || process.env.BETTER_AUTH_URL,
               }),
             );

@@ -89,9 +89,12 @@ async function lockReminder(
     });
   await checkPet(tx, userId, initial.petId);
   if (
-    await tx.reminderDelivery.count({
+    (await tx.reminderDelivery.count({
       where: { reminderId: id, status: "sending" },
-    })
+    })) ||
+    (await tx.reminderRecipient.count({
+      where: { reminderId: id, notificationStatus: "sending" },
+    }))
   ) {
     throw createError({
       statusCode: 409,
@@ -272,6 +275,10 @@ export async function cancelReminder(userId: string, id: string) {
   return prisma.$transaction(
     async (tx) => {
       await lockReminder(tx, userId, id);
+      await tx.reminderRecipient.updateMany({
+        where: { reminderId: id, notificationStatus: "pending" },
+        data: { notificationStatus: "cancelled" },
+      });
       await tx.reminderDelivery.updateMany({
         where: { reminderId: id, status: "pending" },
         data: { status: "cancelled" },

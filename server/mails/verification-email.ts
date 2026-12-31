@@ -1,32 +1,26 @@
-const escapeHtml = (value: string) =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
+import { emailCard } from "./email-card";
 
 export function verificationEmail({
   verificationUrl,
 }: {
   verificationUrl: string;
 }) {
-  const safeUrl = escapeHtml(verificationUrl);
-
-  return `<!doctype html>
-<html lang="fr">
-  <head><meta charset="utf-8"><title>Confirmez votre adresse email</title></head>
-  <body style="margin:0;padding:24px;background:#F3F3F5;font-family:Arial,Helvetica,sans-serif;color:#030213;">
-    <div style="max-width:640px;margin:auto;padding:24px;background:#FFFFFF;border-radius:10px;">
-      <h1 style="color:#269394;">Confirmez votre adresse email PetCare</h1>
-      <p>Cliquez sur le bouton ci-dessous pour confirmer cette adresse email.</p>
-      <p>Si vous avez demandé un changement d’adresse, votre adresse actuelle reste inchangée tant que vous n’avez pas confirmé.</p>
-      <p>Ce lien est valable pendant 60 minutes.</p>
-      <p><a href="${safeUrl}" style="display:inline-block;padding:12px 18px;background:#269394;color:#FFFFFF;border-radius:8px;text-decoration:none;">Confirmer mon adresse email</a></p>
-      <p>Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur :</p>
-      <p style="word-break:break-all;"><a href="${safeUrl}">${safeUrl}</a></p>
-      <p>Si vous n’êtes pas à l’origine de cette demande, ignorez cet email.</p>
-    </div>
-  </body>
-</html>`;
+  return emailCard({
+    title: "Confirmez votre adresse email",
+    heading: "Confirmez votre adresse email PetCare",
+    bodyRows: `<tr>
+      <td style="padding:28px 24px;background-color:#FFFFFF;border-left:1px solid #E5E7EB;border-right:1px solid #E5E7EB;">
+        <p style="margin:0 0 12px;color:#4B5563;font-size:16px;line-height:24px;">Cliquez sur le bouton ci-dessous pour confirmer cette adresse email.</p>
+        <p style="margin:0 0 12px;color:#4B5563;font-size:16px;line-height:24px;">Si vous avez demandé un changement d’adresse, votre adresse actuelle reste inchangée tant que vous n’avez pas confirmé.</p>
+        <p style="margin:0;color:#269394;font-size:14px;line-height:22px;font-weight:700;">Ce lien est valable pendant 60 minutes.</p>
+      </td>
+    </tr>`,
+    action: {
+      label: "Confirmer mon adresse email",
+      url: verificationUrl,
+      showFallbackLink: true,
+    },
+    footerHtml: `<p style="margin:0 0 8px;color:#717182;font-size:13px;line-height:20px;">Si vous n’êtes pas à l’origine de cette demande, ignorez cet email.</p>
+    <p style="margin:0;color:#717182;font-size:13px;line-height:20px;">Ce mail est envoyé automatiquement par PetCare, veuillez ne pas y répondre.</p>`,
+  });
 }

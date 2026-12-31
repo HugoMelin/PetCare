@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { feedbackEmail } from "../../mails/feedback";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -31,6 +32,11 @@ export default defineEventHandler(async (event) => {
     from: process.env.MAIL_FROM,
     to: process.env.MAIL_TO,
     replyTo: email,
+    html: feedbackEmail({
+      email: String(email),
+      subject: String(subject || "Non fourni"),
+      message: String(message),
+    }),
     text: `
       Vous avez reçu un nouveau message de feedback.
 

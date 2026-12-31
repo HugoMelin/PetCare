@@ -1,3 +1,8 @@
+import {
+  emailCard,
+  escapeEmailHtml as escapeHtml,
+  emailUrl,
+} from "./email-card";
 import { parisCalendarDay } from "../../shared/utils/calendar-day";
 
 type ReminderMedication = {
@@ -14,14 +19,6 @@ type MedicationsReminderEmailParams = {
   medicationsUrl: string;
   now?: Date;
 };
-
-const escapeHtml = (value: string) =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
 
 const formatDate = (date: Date | string) =>
   new Intl.DateTimeFormat("fr-FR", {
@@ -54,8 +51,6 @@ const medicationStatus = (medication: ReminderMedication, now: Date) => {
   };
 };
 
-const settingsUrl = `${process.env.CLIENT_URL}/parametres`;
-
 export function medicationsReminderEmail({
   clientName,
   petName,
@@ -63,6 +58,7 @@ export function medicationsReminderEmail({
   medicationsUrl,
   now = new Date(),
 }: MedicationsReminderEmailParams) {
+  const settingsUrl = emailUrl("/parametres", process.env.CLIENT_URL);
   const medicationList = Array.isArray(medications)
     ? medications
     : [medications];
@@ -110,27 +106,9 @@ export function medicationsReminderEmail({
     })
     .join("");
 
-  return `<!doctype html>
-<html lang="fr">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Rappel de médicament</title>
-  </head>
-  <body style="margin:0;padding:0;background-color:#F3F3F5;">
-    <div style="margin:0;padding:24px;background-color:#F3F3F5;">
-      <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="width:100%;max-width:640px;margin:0 auto;border-collapse:collapse;font-family:Arial,Helvetica,sans-serif;color:#030213;">
-        <tr>
-          <td style="padding:24px;background-color:#269394;border-radius:10px 10px 0 0;">
-            <p style="margin:0 0 8px;color:#DFF5F5;font-size:14px;line-height:20px;font-weight:700;">
-              PetCare
-            </p>
-            <h1 style="margin:0;color:#FFFFFF;font-size:26px;line-height:34px;font-weight:700;">
-              Rappel de médicament
-            </h1>
-          </td>
-        </tr>
-
+  return emailCard({
+    title: "Rappel de médicament",
+    bodyRows: `
         <tr>
           <td style="padding:28px 24px 8px;background-color:#FFFFFF;border-left:1px solid #E5E7EB;border-right:1px solid #E5E7EB;">
             <p style="margin:0 0 12px;font-size:16px;line-height:24px;">
@@ -149,18 +127,8 @@ export function medicationsReminderEmail({
             </table>
           </td>
         </tr>
-
-        <tr>
-          <td style="padding:20px 24px 28px;background-color:#FFFFFF;border-left:1px solid #E5E7EB;border-right:1px solid #E5E7EB;">
-            <a href="${escapeHtml(medicationsUrl)}" style="display:inline-block;padding:12px 18px;border-radius:8px;background-color:#269394;color:#FFFFFF;font-size:15px;line-height:20px;font-weight:700;text-decoration:none;">
-              Voir les médicaments
-            </a>
-          </td>
-        </tr>
-
-        <tr>
-          <td style="padding:18px 24px;background-color:#F9FAFB;border:1px solid #E5E7EB;border-radius:0 0 10px 10px;">
-            <p style="margin:0;color:#717182;font-size:13px;line-height:20px;">
+`,
+    footerHtml: `<p style="margin:0;color:#717182;font-size:13px;line-height:20px;">
               Vous recevez cet email car un rappel de médicament est actif dans PetCare.
             </p>
             <p style="margin:0;color:#717182;font-size:13px;line-height:20px;">
@@ -168,12 +136,8 @@ export function medicationsReminderEmail({
             </p>
             <p style="margin:0;color:#717182;font-size:13px;line-height:20px;">
               Vous pouvez modifier vos préférences de notification et vous désinscrire à ce type de mail à tout moment dans votre espace client.
-              <a href="${escapeHtml(settingsUrl)}" style="color:#269394;text-decoration:none;">Gérer mes notifications</a>.
-            </p>
-          </td>
-        </tr>
-      </table>
-    </div>
-  </body>
-</html>`;
+              ${settingsUrl ? `<a href="${escapeHtml(settingsUrl)}" style="color:#269394;text-decoration:none;">Gérer mes notifications</a>.` : ""}
+            </p>`,
+    action: { label: "Voir les médicaments", url: medicationsUrl },
+  });
 }

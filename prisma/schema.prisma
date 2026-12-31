@@ -256,12 +256,17 @@ model Reminder {
 }
 
 model ReminderRecipient {
-  reminderId String
-  userId     String
-  reminder   Reminder @relation(fields: [reminderId], references: [id], onDelete: Cascade)
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notificationStatus    String   @default("pending") @db.VarChar(20)
+  notificationChannel   String?  @db.VarChar(10)
+  notificationError     String?  @db.VarChar(500)
+  notificationUpdatedAt DateTime @default(now()) @updatedAt
+  reminderId            String
+  userId                String
+  reminder              Reminder @relation(fields: [reminderId], references: [id], onDelete: Cascade)
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([reminderId, userId])
+  @@index([notificationStatus, notificationUpdatedAt])
   @@index([userId])
 }
 

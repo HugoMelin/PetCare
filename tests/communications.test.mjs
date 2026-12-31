@@ -34,7 +34,7 @@ const validation = load("../server/utils/admin/communication-validation.ts", {
 });
 const { communicationEmail } = load(
   "../server/mails/communication.ts",
-  {},
+  { "./email-card": load("../server/mails/email-card.ts", {}, { URL }) },
   { URL },
 );
 const payload = (overrides = {}) => ({
