@@ -1,3 +1,4 @@
+import { DEFAULT_MEDICATION_REMINDER_DAYS } from "../../shared/constants/medication";
 import { prisma } from "./prisma";
 
 export const getAllMedicationsByPetId = async (petId, userId) => {
@@ -14,7 +15,8 @@ export const getAllMedicationsByPetId = async (petId, userId) => {
   });
   return medications.map(({ reminderPreferences, ...medication }) => ({
     ...medication,
-    reminderDaysBefore: reminderPreferences[0]?.daysBefore ?? [7],
+    reminderDaysBefore:
+      reminderPreferences[0]?.daysBefore ?? DEFAULT_MEDICATION_REMINDER_DAYS,
   }));
 };
 
