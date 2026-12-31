@@ -1,10 +1,11 @@
+import { DEFAULT_MEDICATION_REMINDER_DAYS } from "../../shared/constants/medication";
 import { isMedicationReminderCustomizationEnabled } from "./medication-reminder-customization";
 import { prisma } from "./prisma";
 import { parisCalendarDay } from "../../shared/utils/calendar-day";
 
 export const isMedicationReminderDue = (
   nextDoseDate: Date,
-  daysBefore: number[],
+  daysBefore: readonly number[],
   now = new Date(),
 ) => {
   const remaining = parisCalendarDay(nextDoseDate) - parisCalendarDay(now);
@@ -40,7 +41,7 @@ export const getAllMedicationsNotifications = async (now = new Date()) => {
           const daysBefore =
             customizationEnabled && preference
               ? (preference.daysBefore as number[])
-              : [7];
+              : DEFAULT_MEDICATION_REMINDER_DAYS;
           return isMedicationReminderDue(
             medication.nextDoseDate,
             daysBefore,

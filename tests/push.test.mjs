@@ -44,6 +44,8 @@ function load(path, imports, globals = {}) {
 
       if (name.endsWith("/shared/utils/push-notification"))
         return load("../shared/utils/push-notification.ts", {});
+      if (name.endsWith("/shared/constants/medication"))
+        return load("../shared/constants/medication.ts", {});
       if (name.endsWith("/shared/utils/calendar-day"))
         return load("../shared/utils/calendar-day.ts", {});
       if (name === "./featureEnabled")
@@ -1319,7 +1321,7 @@ test("personal reminder dates replace defaults and use Paris calendar days", () 
   assert.equal(due(dose, [], new Date("2026-04-05T22:30:00Z")), true);
 });
 
-test("daily selection isolates owners, replaces J-7, and preserves empty preferences", async () => {
+test("daily selection isolates owners, replaces defaults, and preserves empty preferences", async () => {
   const now = new Date("2026-12-20T09:00:00Z");
   const medications = [1, 2, 3].map((id) => ({
     id,
@@ -1471,7 +1473,7 @@ test("medication reads require a user and expose only their resolved alert list"
   assert.equal(query.include.reminderPreferences.where.userId, "me");
   assert.equal(
     JSON.stringify(rows),
-    '[{"id":1,"reminderDaysBefore":[7]},{"id":2,"reminderDaysBefore":[]},{"id":3,"reminderDaysBefore":[14,1]}]',
+    '[{"id":1,"reminderDaysBefore":[30,7,1,0]},{"id":2,"reminderDaysBefore":[]},{"id":3,"reminderDaysBefore":[14,1]}]',
   );
 });
 
@@ -1502,7 +1504,7 @@ test("customization feature fails closed and blocks preference writes", async ()
   }
 });
 
-test("disabled customization restores J-7 even for empty preferences and keeps overdue reminders", async () => {
+test("disabled customization restores default reminders even for empty preferences and keeps overdue reminders", async () => {
   const { getAllMedicationsNotifications } = load(
     "../server/utils/medicationsNotfications.ts",
     {
@@ -1540,6 +1542,21 @@ test("disabled customization restores J-7 even for empty preferences and keeps o
       },
     },
   );
+  for (const [date, expected] of [
+    ["2026-11-27", [1]],
+    ["2026-12-26", [1, 3]],
+    ["2026-12-27", [1, 2, 3]],
+    ["2026-12-25", [3]],
+  ]) {
+    const notifications = await getAllMedicationsNotifications(
+      new Date(`${date}T09:00:00Z`),
+    );
+    assert.equal(
+      JSON.stringify(notifications[0].medications.map((med) => med.id)),
+      JSON.stringify(expected),
+      date,
+    );
+  }
   const result = await getAllMedicationsNotifications(
     new Date("2026-12-20T09:00:00Z"),
   );
