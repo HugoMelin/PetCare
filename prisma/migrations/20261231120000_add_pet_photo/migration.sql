@@ -1,0 +1,7 @@
+CREATE TABLE `PetPhoto` (
+  `petId` INTEGER NOT NULL,
+  `content` MEDIUMBLOB NOT NULL,
+  `version` VARCHAR(36) NOT NULL,
+  PRIMARY KEY (`petId`),
+  CONSTRAINT `PetPhoto_petId_fkey` FOREIGN KEY (`petId`) REFERENCES `Pet`(`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

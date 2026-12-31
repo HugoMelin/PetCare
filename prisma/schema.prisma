@@ -7,6 +7,13 @@ datasource db {
   provider = "mysql"
 }
 
+model PetPhoto {
+  petId   Int    @id
+  content Bytes  @db.MediumBlob
+  version String @db.VarChar(36)
+  pet     Pet    @relation(fields: [petId], references: [id], onDelete: Cascade)
+}
+
 model Pet {
   id              Int           @id @default(autoincrement())
   name            String
@@ -16,6 +23,7 @@ model Pet {
   createdByUserId String
   owner           User[]        @relation("PetOwners")
   createdBy       User          @relation(fields: [createdByUserId], references: [id])
+  photo           PetPhoto?
   medications     Medication[]
   weightEntries   WeightEntry[]
   reminders       Reminder[]

@@ -406,23 +406,22 @@ async function confirmAction() {
               :key="reminder.id"
               class="mb-2.5 grid grid-cols-[39px_minmax(0,1fr)_26px] gap-x-2.5 gap-y-2 rounded-[7px] border border-[#ebedf0] p-3 sm:flex sm:items-center sm:gap-3.5 sm:p-[15px]"
             >
-              <div
-                class="row-span-2 grid h-[39px] w-[39px] shrink-0 place-items-center rounded-[7px] text-2xl sm:h-[42px] sm:w-[42px]"
+              <PetAvatar
+                :pet="petFor(reminder.petId)"
                 :class="
                   petFor(reminder.petId)?.type === 'cat'
                     ? 'bg-purple-50'
                     : 'bg-orange-50'
                 "
-                aria-hidden="true"
-              >
-                {{
-                  petFor(reminder.petId)?.type === "cat"
-                    ? "🐱"
-                    : petFor(reminder.petId)?.type === "dog"
-                      ? "🐶"
-                      : "🐾"
-                }}
-              </div>
+                :fallback="
+                  petFor(reminder.petId)?.type === 'cat'
+                    ? '🐱'
+                    : petFor(reminder.petId)?.type === 'dog'
+                      ? '🐶'
+                      : '🐾'
+                "
+                class="row-span-2 h-[39px] w-[39px] rounded-[7px] text-2xl sm:h-[42px] sm:w-[42px]"
+              />
               <div class="col-start-2 min-w-0 flex-1">
                 <h3 class="font-bold text-sm">{{ reminder.title }}</h3>
                 <div

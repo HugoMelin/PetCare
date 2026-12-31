@@ -1,3 +1,4 @@
+import * as photoMeta from "../server/utils/pet-photo-meta.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -530,6 +531,7 @@ function listRouteHarness({ query = {}, total = 45 } = {}) {
         requirePersonalRemindersEnabled: async () => {},
       },
       "../utils/reminders/list-query": listQuery,
+      "../utils/pet-photo-meta.mjs": photoMeta,
       "../utils/prisma": {
         prisma: { $transaction: (callback) => callback(db) },
       },
@@ -759,6 +761,7 @@ test("disabled flag blocks listing before reading reminders or animals", async (
       },
       "../utils/reminders/service": {},
       "../utils/reminders/list-query": listQuery,
+      "../utils/pet-photo-meta.mjs": photoMeta,
     },
     { defineEventHandler: (fn) => fn },
   );

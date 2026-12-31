@@ -9,23 +9,26 @@ const form = ref({
   birthdate: new Date().toISOString().substr(0, 10),
 });
 
+const photo = ref({ action: "keep", file: null });
+const saving = ref(false);
+const photoLoading = ref(false);
+const error = ref("");
 const handleSubmit = async () => {
-  // Logique pour ajouter l'animal'
-  console.log("Animal ajouté:", form.value);
-  const res = await addPet(form.value);
-  form.value = {
-    name: "",
-    breed: "",
-    birthdate: new Date().toISOString().substr(0, 10),
-  };
-
-  if (res && res.code === 201) {
+  if (saving.value || photoLoading.value) return;
+  saving.value = true;
+  error.value = "";
+  try {
+    const res = await addPet(form.value, photo.value);
+    if (!res.data) {
+      error.value = res.message;
+      return;
+    }
     selectedPet.value = res.data;
     pets.value.push(res.data);
-    navigateTo("/");
+    await navigateTo("/");
+  } finally {
+    saving.value = false;
   }
-
-  console.log("Animal ajouté avec succès:", res);
 };
 </script>
 
@@ -37,6 +40,14 @@ const handleSubmit = async () => {
       <template #title> Formulaire d'ajout d'un animal </template>
       <template #content>
         <form class="space-y-4" @submit.prevent="handleSubmit">
+          <PetPhotoField
+            v-model="photo"
+            :disabled="saving"
+            @validating="photoLoading = $event"
+          />
+          <p v-if="error" role="alert" class="text-sm text-red-600">
+            {{ error }}
+          </p>
           <div>
             <label for="name" class="block text-sm font-medium text-gray-700"
               >Nom</label
@@ -81,6 +92,7 @@ const handleSubmit = async () => {
             variant="default"
             size="lg"
             type="submit"
+            :disabled="saving || photoLoading"
           >
             Ajouter l'animal
           </Button>

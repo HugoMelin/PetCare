@@ -17,30 +17,45 @@ export const fetchOnePet = async (petId) => {
   }
 };
 
-export const addPet = async (petData) => {
+function petRequestBody(petData, photo) {
+  const body = new FormData();
+  for (const [key, value] of Object.entries(petData)) {
+    if (value !== undefined) body.append(key, value ?? "");
+  }
+  body.append("photoAction", photo?.action ?? "keep");
+  if (photo?.file) body.append("photo", photo.file);
+  return body;
+}
+
+async function savePet(url, method, petData, photo) {
   try {
-    const response = await fetch("/api/pets", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(petData),
+    const response = await fetch(url, {
+      method,
+      body: petRequestBody(petData, photo),
     });
-    if (!response.ok) {
-      throw new Error("Failed to add pet");
-    }
-    return {
-      code: 201,
-      data: await response.json(),
-    };
-  } catch (error) {
+    const data = await response.json();
+    if (!response.ok)
+      return {
+        code: response.status,
+        data: null,
+        message:
+          data.message ||
+          data.statusMessage ||
+          "Impossible d’enregistrer l’animal.",
+      };
+    return { code: response.status, data };
+  } catch {
     return {
       code: 500,
       data: null,
-      message: error.message,
+      message:
+        "Impossible d’enregistrer l’animal. Vérifiez votre connexion puis réessayez.",
     };
   }
-};
+}
+
+export const addPet = (petData, photo) =>
+  savePet("/api/pets", "POST", petData, photo);
 
 export const deletePet = async (petId) => {
   try {
@@ -63,30 +78,8 @@ export const deletePet = async (petId) => {
   }
 };
 
-export const updatePet = async (petId, petData) => {
-  try {
-    const res = await fetch(`/api/pets/${petId}`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(petData),
-    });
-    if (!res.ok) {
-      throw new Error("Failed to update pet");
-    }
-    return {
-      code: 200,
-      data: await res.json(),
-    };
-  } catch (error) {
-    return {
-      code: 500,
-      data: null,
-      message: error.message,
-    };
-  }
-};
+export const updatePet = (petId, petData, photo) =>
+  savePet(`/api/pets/${petId}`, "PUT", petData, photo);
 
 export const addPetOwner = async (petId, newOwnerEmail) => {
   try {

@@ -1,3 +1,4 @@
+import { photoSelection, serializePetPhoto } from "../utils/pet-photo-meta.mjs";
 import { requireAuth } from "../utils/auth";
 import { requirePersonalRemindersEnabled } from "../utils/reminders/feature";
 import { prisma } from "../utils/prisma";
@@ -60,7 +61,13 @@ export default defineEventHandler(async (event): Promise<RemindersResponse> => {
         tx.reminder.count({ where: { AND: [scope, past] } }),
         tx.pet.findMany({
           where: reminderPetAccess(user.id),
-          select: { id: true, name: true, type: true, breed: true },
+          select: {
+            id: true,
+            name: true,
+            type: true,
+            breed: true,
+            photo: photoSelection,
+          },
           orderBy: { name: "asc" },
         }),
       ]);
@@ -77,6 +84,7 @@ export default defineEventHandler(async (event): Promise<RemindersResponse> => {
       reminders: rows.map(serializeReminder),
       pets: pets.map((p) => ({
         id: String(p.id),
+        photoUrl: serializePetPhoto(p).photoUrl,
         name: p.name,
         type:
           p.type.toLowerCase() === "chien"
