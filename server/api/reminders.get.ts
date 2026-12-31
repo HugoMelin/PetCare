@@ -4,6 +4,7 @@ import { requirePersonalRemindersEnabled } from "../utils/reminders/feature";
 import { prisma } from "../utils/prisma";
 import {
   reminderPetAccess,
+  reminderInclude,
   serializeReminder,
 } from "../utils/reminders/service";
 import { parseReminderListQuery } from "../utils/reminders/list-query";
@@ -17,7 +18,7 @@ export default defineEventHandler(async (event): Promise<RemindersResponse> => {
   const query = parseReminderListQuery(getQuery(event));
   const now = new Date();
   const scope: Prisma.ReminderWhereInput = {
-    userId: user.id,
+    OR: [{ userId: user.id }, { recipients: { some: { userId: user.id } } }],
     pet: reminderPetAccess(user.id),
   };
   const upcoming: Prisma.ReminderWhereInput = {
@@ -76,12 +77,13 @@ export default defineEventHandler(async (event): Promise<RemindersResponse> => {
     const direction = query.tab === "past" ? "desc" : "asc";
     const rows = await tx.reminder.findMany({
       where,
+      include: reminderInclude,
       orderBy: [{ scheduledAt: direction }, { id: direction }],
       skip: (page - 1) * query.pageSize,
       take: query.pageSize,
     });
     return {
-      reminders: rows.map(serializeReminder),
+      reminders: rows.map((row) => serializeReminder(row, user.id)),
       pets: pets.map((p) => ({
         id: String(p.id),
         photoUrl: serializePetPhoto(p).photoUrl,

@@ -1,7 +1,7 @@
 {
   "name": "petCare-nuxt",
   "type": "module",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "private": true,
   "scripts": {
     "build": "nuxt build",
@@ -19,7 +19,7 @@
     "fix": "npm run lint:fix && npm run format:fix",
     "test:push": "node --test tests/push.test.mjs",
     "test:communications": "node --test tests/communications.test.mjs",
-    "test:reminders": "node --test tests/reminders.test.mjs",
+    "test:reminders": "node --test tests/reminders*.test.mjs",
     "test:pet-photos": "node --test tests/pet-photos.test.mjs"
   },
   "dependencies": {

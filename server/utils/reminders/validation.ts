@@ -5,6 +5,7 @@ export function validateReminder(
   value: unknown,
   now = new Date(),
   allowPast = false,
+  requireFutureNotice = true,
 ) {
   const fail = (message: string): never => {
     throw createError({ statusCode: 400, message });
@@ -71,6 +72,7 @@ export function validateReminder(
     return fail("Choisissez au moins un canal valide.");
   const noticeMinutes = [...new Set(body.noticeMinutes)] as number[];
   if (
+    requireFutureNotice &&
     scheduledAt > now &&
     !noticeMinutes.some(
       (n) => scheduledAt.getTime() - n * 60000 > now.getTime(),
@@ -108,4 +110,16 @@ export function reminderSchedule(
         }))
       : [];
   });
+}
+
+export function validateRecipientIds(body: unknown): string[] | undefined {
+  const value = (body as Record<string, unknown>)?.recipientIds;
+  if (value === undefined) return undefined;
+  if (
+    !Array.isArray(value) ||
+    value.length > 100 ||
+    value.some((id) => typeof id !== "string" || !id.trim() || id.length > 191)
+  )
+    throw createError({ statusCode: 400, message: "Destinataires invalides." });
+  return [...new Set(value)] as string[];
 }

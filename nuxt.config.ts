@@ -9,6 +9,8 @@ const packageJson = JSON.parse(
 export default defineNuxtConfig({
   compatibilityDate: "2025-07-15",
   devtools: { enabled: true },
+  // Server dependencies resolve Vue subpackage metadata; ship the complete Vue package.
+  vue: { runtimeCompiler: true },
   nitro: {
     plugins: [
       fileURLToPath(
@@ -16,6 +18,27 @@ export default defineNuxtConfig({
       ),
       fileURLToPath(new URL("./server/plugins/reminders.ts", import.meta.url)),
     ],
+  },
+  hooks: {
+    "vite:extendConfig"(config) {
+      // Nuxt 4.7 still supplies the legacy option; preserve its value using Vite 8.4's API.
+      if (config.css?.devSourcemap !== undefined) {
+        const css = config.css.devSourcemap;
+        delete config.css.devSourcemap;
+        const current = config.dev?.sourcemap;
+        Object.assign(config, {
+          dev: {
+            ...config.dev,
+            sourcemap: {
+              ...(typeof current === "object"
+                ? current
+                : { js: current ?? true }),
+              css,
+            },
+          },
+        });
+      }
+    },
   },
   runtimeConfig: {
     vapidPrivateKey: "",
@@ -79,6 +102,25 @@ export default defineNuxtConfig({
     },
   },
   pwa: {
+    integration: {
+      configureCustomSWViteBuild(config) {
+        // vite-plugin-pwa still adds the Rollup option internally. Keep a single SW bundle with Rolldown.
+        const build = config.build;
+        const rollup = build?.rollupOptions;
+        if (!build || !rollup) return;
+        const output = rollup.output;
+        const outputs = Array.isArray(output) ? output : [output ?? {}];
+        build.rolldownOptions = {
+          ...rollup,
+          output: outputs.map((options) => {
+            const modern = { ...options, codeSplitting: false as const };
+            delete modern.inlineDynamicImports;
+            return modern;
+          }),
+        };
+        delete build.rollupOptions;
+      },
+    },
     registerType: "autoUpdate",
     strategies: "injectManifest",
     srcDir: fileURLToPath(new URL("./app", import.meta.url)),

@@ -51,12 +51,14 @@ export const getPetById = async (petId) => {
 export const getPetOwners = async (petId) => {
   const pet = await prisma.pet.findUnique({
     where: { id: parseInt(petId) },
-    include: {
-      owner: true,
-    },
+    include: { owner: true, createdBy: true },
   });
-
-  return pet ? pet.owner : [];
+  if (!pet) return [];
+  return [
+    ...new Map(
+      [pet.createdBy, ...pet.owner].map((user) => [user.id, user]),
+    ).values(),
+  ];
 };
 
 export const createPet = async (payload) => {
@@ -145,14 +147,55 @@ export const addPetOwners = async (petId, newOwnerEmail) => {
 
 /** @param {DbClient} db */
 export const removePetOwner = async (petId, ownerUserId, db = prisma) => {
-  return await db.pet.update({
-    where: { id: parseInt(petId) },
-    data: {
-      owner: {
-        disconnect: { id: ownerUserId },
+  const remove = async (tx) => {
+    const id = parseInt(petId);
+    // Same lock order as reminder mutations: pet, reminders by ID, deliveries.
+    await tx.pet.updateMany({ where: { id }, data: { id } });
+    const reminders = await tx.reminder.findMany({
+      where: { petId: id },
+      select: { id: true },
+      orderBy: { id: "asc" },
+    });
+    for (const reminder of reminders) {
+      await tx.reminder.updateMany({
+        where: { id: reminder.id },
+        data: { revision: { increment: 0 } },
+      });
+    }
+    if (
+      await tx.reminderDelivery.count({
+        where: {
+          reminder: { petId: id },
+          userId: ownerUserId,
+          status: "sending",
+        },
+      })
+    ) {
+      throw createError({
+        statusCode: 409,
+        message:
+          "Une alerte est en cours d’envoi. Réessayez dans quelques instants.",
+      });
+    }
+    await tx.reminderRecipient.deleteMany({
+      where: { userId: ownerUserId, reminder: { petId: id } },
+    });
+    await tx.reminderDelivery.updateMany({
+      where: {
+        userId: ownerUserId,
+        reminder: { petId: id },
+        status: "pending",
       },
-    },
-  });
+      data: { status: "cancelled" },
+    });
+    return tx.pet.update({
+      where: { id },
+      data: { owner: { disconnect: { id: ownerUserId } } },
+    });
+  };
+  return db === prisma
+    ? prisma.$transaction(remove, { isolationLevel: "ReadCommitted" })
+    : remove(db);
 };
 
 /** @param {DbClient} db */

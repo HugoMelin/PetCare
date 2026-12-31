@@ -6,6 +6,11 @@ export interface ReminderPet {
   breed?: string;
 }
 
+export interface ReminderPerson {
+  id: string;
+  name: string;
+}
+
 export interface Reminder {
   id: string;
   title: string;
@@ -16,9 +21,16 @@ export interface Reminder {
   noticeMinutes: number[];
   channels: ("push" | "email")[];
   cancelled: boolean;
+  isShared: boolean;
+  canManage: boolean;
+  creator: ReminderPerson;
+  recipients?: ReminderPerson[];
 }
 
-export type ReminderInput = Omit<Reminder, "id" | "cancelled">;
+export type ReminderInput = Omit<
+  Reminder,
+  "id" | "cancelled" | "isShared" | "canManage" | "creator" | "recipients"
+> & { recipientIds?: string[] };
 
 export type ReminderListTab = "upcoming" | "past" | "all";
 
