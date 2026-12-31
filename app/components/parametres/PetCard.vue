@@ -30,16 +30,30 @@ const user = computed(() => session.value?.data?.user);
 const form = ref({
   name: pet.value.name,
   breed: pet.value.breed,
-  birthdate: new Date(pet.value.birthdate).toISOString().substr(0, 10),
+  birthdate: pet.value.birthdate
+    ? new Date(pet.value.birthdate).toISOString().substr(0, 10)
+    : "",
 });
 
 const emit = defineEmits(["edit-pet"]);
 
-const petAvatars = ["🐕", "🦮", "🐺", "🐶", "🐩", "🦴", "🐕‍🦺"];
-
-const petAvatar = computed(() => {
-  const index = pet.value.id % petAvatars.length;
-  return petAvatars[index];
+const photo = ref({ action: "keep", file: null });
+const saving = ref(false);
+const photoLoading = ref(false);
+const error = ref("");
+watch(isEditing, (editing) => {
+  if (editing) {
+    photoLoading.value = false;
+    form.value = {
+      name: pet.value.name,
+      breed: pet.value.breed,
+      birthdate: pet.value.birthdate
+        ? new Date(pet.value.birthdate).toISOString().slice(0, 10)
+        : "",
+    };
+    photo.value = { action: "keep", file: null };
+    error.value = "";
+  }
 });
 
 const handleEditClick = (pet) => {
@@ -64,16 +78,31 @@ const handleDelete = (pet) => {
 };
 
 const handleUpdate = async () => {
+  if (saving.value || photoLoading.value) return;
+  saving.value = true;
+  error.value = "";
   try {
-    const updatedPet = await updatePet(pet.value.id, {
-      name: form.value.name,
-      breed: form.value.breed,
-      birthdate: form.value.birthdate,
-    });
-    petStore.updatePetInStore(updatedPet.data);
+    const original = {
+      name: pet.value.name,
+      breed: pet.value.breed ?? "",
+      birthdate: pet.value.birthdate
+        ? new Date(pet.value.birthdate).toISOString().slice(0, 10)
+        : "",
+    };
+    const changes = Object.fromEntries(
+      Object.entries(form.value).filter(
+        ([key, value]) => (value ?? "") !== original[key],
+      ),
+    );
+    const result = await updatePet(pet.value.id, changes, photo.value);
+    if (!result.data) {
+      error.value = result.message;
+      return;
+    }
+    petStore.updatePetInStore(result.data);
     emit("edit-pet", null);
-  } catch (error) {
-    console.error("Error updating pet:", error);
+  } finally {
+    saving.value = false;
   }
 };
 </script>
@@ -84,11 +113,10 @@ const handleUpdate = async () => {
     class="flex items-center justify-between p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
   >
     <div class="flex items-center gap-3">
-      <div
-        class="w-12 h-12 rounded-full bg-gradient-to-br from-[#4CA8E0] to-[#44C4A1] flex items-center justify-center text-2xl"
-      >
-        {{ petAvatar }}
-      </div>
+      <PetAvatar
+        :pet="pet"
+        class="w-12 h-12 text-2xl bg-gradient-to-br from-[#4CA8E0] to-[#44C4A1]"
+      />
       <div>
         <p class="text-gray-900">{{ pet.name }}</p>
         <p class="text-sm text-gray-500">{{ pet.breed }}</p>
@@ -120,6 +148,13 @@ const handleUpdate = async () => {
     class="border border-primary rounded-lg p-4 space-y-4 bg-[#269394]/5"
     @submit.prevent="handleUpdate"
   >
+    <PetPhotoField
+      v-model="photo"
+      :pet="pet"
+      :disabled="saving"
+      @validating="photoLoading = $event"
+    />
+    <p v-if="error" role="alert" class="text-sm text-red-600">{{ error }}</p>
     <div class="grid sm:grid-cols-2 gap-4">
       <div>
         <label class="block text-gray-700 mb-2 text-sm"> Nom </label>
@@ -165,11 +200,18 @@ const handleUpdate = async () => {
     </div>
 
     <div class="flex gap-2">
-      <Button class="gap-1 flex-1" size="lg" type="submit">
+      <Button
+        class="gap-1 flex-1"
+        size="lg"
+        type="submit"
+        :disabled="saving || photoLoading"
+      >
         <IconSave class="w-4 h-4" />
         Sauvegarder
       </Button>
       <Button
+        type="button"
+        :disabled="saving"
         variant="secondary"
         class="flex-1"
         size="lg"

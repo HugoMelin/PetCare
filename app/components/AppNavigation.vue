@@ -9,15 +9,23 @@ import {
 } from "@lucide/vue";
 
 const isExpanded = ref(false);
+const { data: remindersFeature, refresh: refreshRemindersFeature } =
+  await isFeatureEnabled("personal-reminders");
 
-const navItems = [
+const navItems = computed(() => [
   { to: "/", label: "Dashboard", icon: Home },
   { to: "/poids", label: "Poids", icon: Scale },
   { to: "/medicaments", label: "Médicaments", icon: Pill },
-  { to: "/rappels", label: "Rappels", icon: CalendarDays },
-];
+  ...(remindersFeature.value?.enabled
+    ? [{ to: "/rappels", label: "Rappels", icon: CalendarDays }]
+    : []),
+]);
 
 const route = useRoute();
+watch(
+  () => route.fullPath,
+  () => refreshRemindersFeature(),
+);
 
 const toggleExpanded = () => {
   isExpanded.value = !isExpanded.value;
@@ -34,7 +42,10 @@ const isActive = (path) => {
   <nav
     class="lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-20"
   >
-    <div class="grid grid-cols-4 gap-1">
+    <div
+      class="grid gap-1"
+      :class="navItems.length === 4 ? 'grid-cols-4' : 'grid-cols-3'"
+    >
       <NuxtLink
         v-for="item in navItems"
         :key="item.to"

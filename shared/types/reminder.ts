@@ -1,4 +1,5 @@
 export interface ReminderPet {
+  photoUrl?: string | null;
   id: string;
   name: string;
   type: "dog" | "cat" | "other";
@@ -19,8 +20,21 @@ export interface Reminder {
 
 export type ReminderInput = Omit<Reminder, "id" | "cancelled">;
 
+export type ReminderListTab = "upcoming" | "past" | "all";
+
 export interface RemindersResponse {
   reminders: Reminder[];
   pets: ReminderPet[];
   referenceTime: string;
+  pagination: {
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+  };
+  stats: {
+    upcoming: number;
+    week: number;
+    past: number;
+  };
 }

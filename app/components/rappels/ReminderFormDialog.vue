@@ -138,20 +138,24 @@ function save() {
           >Un petit rappel, beaucoup de tranquillité.</DialogDescription
         ></DialogHeader
       >
-      <form :aria-busy="saving" @submit.prevent="save">
-        <fieldset :disabled="saving" class="space-y-4">
-          <div class="field">
-            <label for="reminder-title">Titre du rappel *</label
+      <form :aria-busy="saving" class="min-w-0" @submit.prevent="save">
+        <fieldset :disabled="saving" class="min-w-0 space-y-4">
+          <div class="min-w-0">
+            <label for="reminder-title" class="mb-2 block text-xs font-semibold"
+              >Titre du rappel *</label
             ><input
               id="reminder-title"
               v-model="form.title"
+              class="box-border w-full min-w-0 max-w-full rounded-md border border-[#d8dadd] bg-white px-3 py-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#279595] focus-visible:outline-offset-[3px] text-sm"
               required
               maxlength="90"
               placeholder="Ex. : Rendez-vous vétérinaire"
             />
           </div>
-          <div class="field">
-            <label for="reminder-pet">Animal concerné *</label>
+          <div class="min-w-0">
+            <label for="reminder-pet" class="mb-2 block text-xs font-semibold"
+              >Animal concerné *</label
+            >
             <Select
               v-model="form.petId"
               name="petId"
@@ -180,34 +184,43 @@ function save() {
               </SelectContent>
             </Select>
           </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div class="field">
-              <label for="reminder-date">Date *</label
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div class="min-w-0">
+              <label
+                for="reminder-date"
+                class="mb-2 block text-xs font-semibold"
+                >Date *</label
               ><input
                 id="reminder-date"
                 v-model="form.date"
+                class="box-border w-full min-w-0 max-w-full rounded-md border border-[#d8dadd] bg-white px-3 py-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#279595] focus-visible:outline-offset-[3px] block min-h-11 appearance-none text-left text-base sm:text-sm [&::-webkit-date-and-time-value]:min-h-[1.5em] [&::-webkit-date-and-time-value]:text-left"
                 type="date"
                 required
                 :min="reminder ? undefined : localDate(new Date())"
               />
             </div>
-            <div class="field">
-              <label for="reminder-time">Heure *</label
+            <div class="min-w-0">
+              <label
+                for="reminder-time"
+                class="mb-2 block text-xs font-semibold"
+                >Heure *</label
               ><input
                 id="reminder-time"
                 v-model="form.time"
+                class="box-border w-full min-w-0 max-w-full rounded-md border border-[#d8dadd] bg-white px-3 py-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#279595] focus-visible:outline-offset-[3px] block min-h-11 appearance-none text-left text-base sm:text-sm [&::-webkit-date-and-time-value]:min-h-[1.5em] [&::-webkit-date-and-time-value]:text-left"
                 type="time"
                 required
               />
             </div>
           </div>
-          <div class="field">
-            <label for="reminder-notes"
+          <div class="min-w-0">
+            <label for="reminder-notes" class="mb-2 block text-xs font-semibold"
               >Notes
               <span class="text-gray-400 font-normal">(facultatif)</span></label
             ><textarea
               id="reminder-notes"
               v-model="form.notes"
+              class="box-border w-full min-w-0 max-w-full rounded-md border border-[#d8dadd] bg-white px-3 py-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#279595] focus-visible:outline-offset-[3px] text-sm"
               rows="3"
               maxlength="5000"
               placeholder="Adresse, informations utiles, choses à prévoir…"
@@ -221,10 +234,11 @@ function save() {
               <label
                 v-for="option in noticeOptions"
                 :key="option.value"
-                class="option"
+                class="inline-flex cursor-pointer items-center gap-2 rounded-[7px] border border-[#d9dcdf] px-3 py-2.5 text-xs has-[input:checked]:border-[#7ac4c3] has-[input:checked]:bg-[#e9f5f4] has-[input:checked]:text-[#207f80]"
                 ><input
                   v-model="form.noticeMinutes"
                   type="checkbox"
+                  class="accent-[#279595] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#279595] focus-visible:outline-offset-[3px]"
                   :value="option.value"
                 />{{ option.label }}</label
               >
@@ -239,16 +253,20 @@ function save() {
               Recevoir une notification par
             </legend>
             <div class="flex flex-wrap gap-2 mt-2">
-              <label class="option"
+              <label
+                class="inline-flex cursor-pointer items-center gap-2 rounded-[7px] border border-[#d9dcdf] px-3 py-2.5 text-xs has-[input:checked]:border-[#7ac4c3] has-[input:checked]:bg-[#e9f5f4] has-[input:checked]:text-[#207f80]"
                 ><input
                   v-model="form.channels"
                   type="checkbox"
+                  class="accent-[#279595] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#279595] focus-visible:outline-offset-[3px]"
                   value="push"
                 />Notifications push</label
-              ><label class="option"
+              ><label
+                class="inline-flex cursor-pointer items-center gap-2 rounded-[7px] border border-[#d9dcdf] px-3 py-2.5 text-xs has-[input:checked]:border-[#7ac4c3] has-[input:checked]:bg-[#e9f5f4] has-[input:checked]:text-[#207f80]"
                 ><input
                   v-model="form.channels"
                   type="checkbox"
+                  class="accent-[#279595] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#279595] focus-visible:outline-offset-[3px]"
                   value="email"
                 />E-mail</label
               >
@@ -267,61 +285,26 @@ function save() {
             {{ formError || error }}
           </p>
           <DialogFooter class="gap-2 border-t pt-4"
-            ><Button type="button" variant="outline" @click="open = false"
+            ><Button
+              type="button"
+              variant="outline"
+              class="focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#279595] focus-visible:outline-offset-[3px]"
+              @click="open = false"
               >Annuler</Button
-            ><Button type="submit">{{
-              saving
-                ? "Enregistrement…"
-                : reminder
-                  ? "Enregistrer les modifications"
-                  : "Créer le rappel"
-            }}</Button></DialogFooter
+            ><Button
+              type="submit"
+              class="focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#279595] focus-visible:outline-offset-[3px]"
+              >{{
+                saving
+                  ? "Enregistrement…"
+                  : reminder
+                    ? "Enregistrer les modifications"
+                    : "Créer le rappel"
+              }}</Button
+            ></DialogFooter
           >
         </fieldset>
       </form>
     </DialogContent></Dialog
   >
 </template>
-
-<style scoped>
-.field label {
-  display: block;
-  font-size: 12px;
-  font-weight: 600;
-  margin-bottom: 8px;
-}
-.field input,
-.field textarea {
-  width: 100%;
-  min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid #d8dadd;
-  border-radius: 6px;
-  background: white;
-  font-size: 14px;
-}
-.option {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border: 1px solid #d9dcdf;
-  border-radius: 7px;
-  font-size: 12px;
-  cursor: pointer;
-}
-.option:has(input:checked) {
-  background: #e9f5f4;
-  border-color: #7ac4c3;
-  color: #207f80;
-}
-.option input {
-  accent-color: #279595;
-}
-button:not([data-slot="select-trigger"]):focus-visible,
-input:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid #279595;
-  outline-offset: 3px;
-}
-</style>

@@ -1,3 +1,4 @@
+import { photoSelection, serializePetPhoto } from "./pet-photo-meta.mjs";
 import { prisma } from "./prisma";
 
 /**
@@ -21,19 +22,22 @@ export const getPetsOwnedByUserId = async (
   populate = [],
   db = prisma,
 ) => {
-  return await db.pet.findMany({
+  const pets = await db.pet.findMany({
     where: { owner: { some: { id: userId } } },
     include: {
+      photo: photoSelection,
       owner: populate.includes("owner"),
       weightEntries: populate.includes("weightEntries"),
     },
   });
+  return pets.map(serializePetPhoto);
 };
 
 export const getPetById = async (petId) => {
-  return await prisma.pet.findUnique({
+  const pet = await prisma.pet.findUnique({
     where: { id: parseInt(petId) },
     include: {
+      photo: photoSelection,
       weightEntries: {
         orderBy: { date: "desc" },
       },
@@ -41,6 +45,7 @@ export const getPetById = async (petId) => {
       owner: true,
     },
   });
+  return pet ? serializePetPhoto(pet) : null;
 };
 
 export const getPetOwners = async (petId) => {

@@ -1,7 +1,7 @@
 {
   "name": "petCare-nuxt",
   "type": "module",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "scripts": {
     "build": "nuxt build",
@@ -19,7 +19,8 @@
     "fix": "npm run lint:fix && npm run format:fix",
     "test:push": "node --test tests/push.test.mjs",
     "test:communications": "node --test tests/communications.test.mjs",
-    "test:reminders": "node --test tests/reminders.test.mjs"
+    "test:reminders": "node --test tests/reminders.test.mjs",
+    "test:pet-photos": "node --test tests/pet-photos.test.mjs"
   },
   "dependencies": {
     "@lucide/vue": "^1.96.0",
@@ -44,6 +45,7 @@
     "reka-ui": "^2.13.0",
     "resend": "^6.12.2",
     "shadcn-nuxt": "^2.6.2",
+    "sharp": "0.35.6",
     "tailwind-merge": "^3.5.0",
     "tailwindcss-animate": "^1.0.7",
     "vue": "^3.5.25",
@@ -70,8 +72,8 @@
     "mariadb": "^3.4.6"
   },
   "allowScripts": {
-    "prisma@7.10.0": true,
-    "@prisma/engines@7.10.0": true,
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true,
     "esbuild@0.28.2": true,
     "unrs-resolver@1.12.2": true,
     "fsevents@2.3.3": true

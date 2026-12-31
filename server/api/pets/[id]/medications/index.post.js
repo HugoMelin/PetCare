@@ -1,3 +1,4 @@
+import { DEFAULT_MEDICATION_REMINDER_DAYS } from "~~/shared/constants/medication";
 import { requireMedicationReminderCustomizationEnabled } from "~~/server/utils/medication-reminder-customization";
 import { prisma } from "~~/server/utils/prisma";
 import { requirePetOwner } from "~~/server/utils/pets";
@@ -81,5 +82,9 @@ export default defineEventHandler(async (event) => {
   const preference = await prisma.medicationReminderPreference.findUnique({
     where: { userId_medicationId: { userId, medicationId: result.id } },
   });
-  return { ...result, reminderDaysBefore: preference?.daysBefore ?? [7] };
+  return {
+    ...result,
+    reminderDaysBefore:
+      preference?.daysBefore ?? DEFAULT_MEDICATION_REMINDER_DAYS,
+  };
 });

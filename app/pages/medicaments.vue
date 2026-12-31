@@ -1,4 +1,5 @@
 <script setup>
+import { DEFAULT_MEDICATION_REMINDER_DAYS } from "~~/shared/constants/medication";
 import Card from "~/components/ui/card/Card.vue";
 import Button from "~/components/ui/button/Button.vue";
 import { Badge } from "~/components/ui/badge";
@@ -71,7 +72,9 @@ const confirmAlertRemoval = () => {
 const startEditing = (medication) => {
   editForm.value = {
     ...medication,
-    reminderDaysBefore: [...(medication.reminderDaysBefore ?? [7])],
+    reminderDaysBefore: [
+      ...(medication.reminderDaysBefore ?? DEFAULT_MEDICATION_REMINDER_DAYS),
+    ],
   };
   editError.value = "";
   editingId.value = medication.id;
@@ -473,7 +476,8 @@ const handleNewMedication = async () => {
                     <span class="text-gray-600">Mes alertes :</span>
                     <div class="flex flex-wrap justify-end gap-2">
                       <Badge
-                        v-for="day in medication.reminderDaysBefore ?? [7]"
+                        v-for="day in medication.reminderDaysBefore ??
+                        DEFAULT_MEDICATION_REMINDER_DAYS"
                         :key="day"
                       >
                         {{ day === 0 ? "Jour J" : `J−${day}` }}
