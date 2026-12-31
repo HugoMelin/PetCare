@@ -83,6 +83,8 @@ model User {
   accounts                 Account[]
   petsCreated              Pet[]
   petsOwned                Pet[]                          @relation("PetOwners")
+  reminderShares           ReminderRecipient[]
+  reminderDeliveries       ReminderDelivery[]
   reminders                Reminder[]
 
   role       String?
@@ -231,28 +233,41 @@ model CommunicationDelivery {
 }
 
 model Reminder {
-  id            String             @id @default(cuid())
+  id            String              @id @default(cuid())
   userId        String
   petId         Int
-  title         String             @db.VarChar(90)
-  notes         String             @db.Text
+  title         String              @db.VarChar(90)
+  notes         String              @db.Text
   scheduledAt   DateTime
-  timeZone      String             @default("Europe/Paris") @db.VarChar(100)
+  timeZone      String              @default("Europe/Paris") @db.VarChar(100)
   noticeMinutes Json
   channels      Json
-  cancelled     Boolean            @default(false)
-  revision      Int                @default(1)
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
-  user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  pet           Pet                @relation(fields: [petId], references: [id], onDelete: Cascade)
+  cancelled     Boolean             @default(false)
+  revision      Int                 @default(1)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pet           Pet                 @relation(fields: [petId], references: [id], onDelete: Cascade)
   deliveries    ReminderDelivery[]
+  recipients    ReminderRecipient[]
 
   @@index([userId, scheduledAt])
   @@index([petId])
 }
 
+model ReminderRecipient {
+  reminderId String
+  userId     String
+  reminder   Reminder @relation(fields: [reminderId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([reminderId, userId])
+  @@index([userId])
+}
+
 model ReminderDelivery {
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   id            String   @id @default(cuid())
   reminderId    String
   revision      Int
@@ -264,7 +279,8 @@ model ReminderDelivery {
   updatedAt     DateTime @updatedAt
   reminder      Reminder @relation(fields: [reminderId], references: [id], onDelete: Cascade)
 
-  @@unique([reminderId, revision, noticeMinutes, channel])
+  @@unique([reminderId, revision, userId, noticeMinutes, channel], map: "ReminderDelivery_recipient_slot_key")
+  @@index([userId])
   @@index([status, dueAt])
   @@index([status, updatedAt])
 }

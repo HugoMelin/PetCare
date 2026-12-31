@@ -213,3 +213,30 @@ Un worker Nitro traite la file toutes les 15 secondes sur le serveur Node/Docker
 L’historique présente les 100 dernières communications et compte les résultats par utilisateur et par canal. « Accepté » signifie accepté par le fournisseur, sans garantie de réception ou de lecture. Pour un utilisateur avec plusieurs appareils push, un échec sur un appareil fait apparaître le canal en échec, même si un autre appareil a reçu le message. « Ignoré » signifie compte supprimé/banni, préférence email inactive, adresse non vérifiée ou absence d’appareil actif. Les échecs ne sont pas relancés automatiquement.
 
 Vérifications automatisées : `npm run test:communications` et `npm run test:push`. En local avec `MAIL_TRANSPORT=smtp`, les emails passent par MailHog. Pour valider manuellement, commencer par un destinataire volontaire avec un seul canal, puis vérifier l’historique et MailHog avant une diffusion globale.
+
+## Partage des rappels personnalisés
+
+Sur `/rappels`, le créateur sélectionne explicitement les autres propriétaires autorisés de l’animal. Les destinataires consultent le même rappel en lecture seule et reçoivent les alertes selon les canaux du rappel et leurs préférences existantes. Aucun statut « réalisé » ni rappel récurrent n’est ajouté. L’ajout de destinataires est réservé aux rappels à venir et non annulés ; leur retrait reste possible dans l’historique.
+
+Les API de création et modification acceptent `recipientIds`. À la création, son absence crée un rappel privé ; à la modification, son absence conserve les destinataires. Un changement d’animal exige une sélection explicite, éventuellement vide. Les réponses exposent `creator`, `isShared`, `canManage` et, pour le créateur uniquement, `recipients`. `GET /api/pets/:id/owners?forSharing=true` fournit uniquement les identifiants et noms des autres propriétaires autorisés.
+
+Les alertes sont suivies par rappel, révision, destinataire, délai et canal. Un changement de partage seul ne reprogramme pas les autres participants. Un retrait puis ajout ne renvoie pas les alertes déjà traitées. Le retrait d’accès à l’animal supprime les partages et annule les alertes en attente de la personne concernée ; un nouvel accès à l’animal ne restaure pas les anciens partages. Les échecs d’envoi restent sans relance automatique, comme auparavant.
+
+### Déploiement
+
+Arrêter les instances de l’application et leurs workers, appliquer `npx prisma migrate deploy`, puis démarrer la nouvelle version avec le client généré par `npx prisma generate`. La migration `20261231130000_share_personal_reminders` conserve les rappels existants privés et affecte leurs notifications existantes au créateur, sans changer leurs états. Ne pas faire tourner un ancien worker pendant ou après cette migration. Vérifier ensuite un rappel privé et un rappel partagé avec deux comptes.
+
+### Tests
+
+`npm run test:reminders` couvre les règles métier et la programmation des alertes. Le test MySQL vérifie aussi la migration avec des données existantes, les permissions, les workers concurrents et la révocation. Il crée puis supprime sa propre base dans un serveur de test jetable :
+
+```sh
+npx prisma generate
+docker compose -p petcare-reminders-test -f tests/fixtures/reminders.mysql.compose.yml up -d --wait
+docker compose -p petcare-reminders-test -f tests/fixtures/reminders.mysql.compose.yml port db 3306
+# Remplacer PORT par le port local affiché ci-dessus.
+REMINDER_TEST_MYSQL_PORT=PORT node --test tests/reminders.mysql.test.mjs
+docker compose -p petcare-reminders-test -f tests/fixtures/reminders.mysql.compose.yml down
+```
+
+Sans `REMINDER_TEST_MYSQL_PORT`, le test d’intégration est ignoré. La fixture utilise un mot de passe réservé aux tests et un stockage temporaire en mémoire, sans volume de la base du projet.

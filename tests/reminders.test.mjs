@@ -152,46 +152,109 @@ function serviceHarness({
   userId = "user-1",
   sending = false,
   cancelled = false,
+  recipients = [],
+  failSharing = false,
+  scheduledAt = new Date("2099-01-01T12:00:00Z"),
 } = {}) {
   let row = {
     ...payload(),
     id: "reminder-1",
     userId,
     petId: 12,
-    scheduledAt: new Date("2099-01-01T12:00:00Z"),
+    scheduledAt,
     revision: 1,
     cancelled,
   };
+  let shares = [...recipients];
   let deliveries = [];
   let deleted = false;
+  const person = (id) => ({ id, name: `Name ${id}` });
+  const result = () => ({
+    ...row,
+    user: person(row.userId),
+    recipients: shares.map((userId) => ({ userId, user: person(userId) })),
+  });
+  const matches = (delivery, where) =>
+    Object.entries(where).every(([key, value]) => {
+      if (value && typeof value === "object") {
+        if (value.in) return value.in.includes(delivery[key]);
+        if (value.gt) return delivery[key] > value.gt;
+      }
+      return delivery[key] === value;
+    });
   const tx = {
-    pet: { findFirst: async () => (owner ? { id: 12 } : null) },
+    pet: {
+      updateMany: async () => ({ count: 1 }),
+      findFirst: async () =>
+        owner
+          ? {
+              id: 12,
+              createdByUserId: "user-1",
+              owner: [{ id: "user-1" }, { id: "user-2" }, { id: "user-3" }],
+            }
+          : null,
+    },
     reminder: {
       create: async ({ data }) => {
-        row = { ...data, id: "new", revision: 1, cancelled: false };
-        return row;
+        const { recipients, ...fields } = data;
+        shares = recipients.create.map((r) => r.userId);
+        row = { ...fields, id: "new", revision: 1, cancelled: false };
+        return result();
       },
-      updateMany: async ({ where }) => {
-        if (where.userId !== row.userId) return { count: 0 };
-        row.revision++;
+      findFirst: async ({ where }) =>
+        where.userId === row.userId ? { ...row } : null,
+      updateMany: async ({ where, data }) => {
+        if (where.userId !== row.userId || where.petId !== row.petId)
+          return { count: 0 };
+        row.revision += data.revision.increment;
         return { count: 1 };
       },
-      findUniqueOrThrow: async () => ({ ...row }),
+      findUniqueOrThrow: async () => result(),
       update: async ({ data }) => {
-        row = { ...row, ...data };
-        return row;
+        const { revision, ...fields } = data;
+        row = {
+          ...row,
+          ...fields,
+          revision: row.revision + (revision?.increment ?? 0),
+        };
+        return result();
       },
       delete: async () => {
         deleted = true;
       },
     },
+    reminderRecipient: {
+      deleteMany: async ({ where }) => {
+        shares = shares.filter((id) => !where.userId.in.includes(id));
+      },
+      createMany: async ({ data }) => {
+        if (failSharing) throw new Error("sharing unavailable");
+        shares.push(...data.map((r) => r.userId));
+      },
+    },
     reminderDelivery: {
       count: async () => (sending ? 1 : 0),
       createMany: async ({ data }) => {
-        deliveries.push(...data.map((row) => ({ ...row, status: "pending" })));
+        for (const delivery of data) {
+          if (
+            !deliveries.some((d) =>
+              [
+                "reminderId",
+                "revision",
+                "userId",
+                "noticeMinutes",
+                "channel",
+              ].every((key) => d[key] === delivery[key]),
+            )
+          ) {
+            deliveries.push({ ...delivery, status: "pending" });
+          }
+        }
       },
-      updateMany: async () => {
-        deliveries = deliveries.map((row) => ({ ...row, status: "cancelled" }));
+      updateMany: async ({ where, data }) => {
+        deliveries = deliveries.map((d) =>
+          matches(d, where) ? { ...d, ...data } : d,
+        );
       },
     },
   };
@@ -200,11 +263,16 @@ function serviceHarness({
     "../prisma": {
       prisma: {
         $transaction: async (callback) => {
-          const snapshot = structuredClone({ row, deliveries, deleted });
+          const snapshot = structuredClone({
+            row,
+            deliveries,
+            deleted,
+            shares,
+          });
           try {
             return await callback(tx);
           } catch (error) {
-            ({ row, deliveries, deleted } = snapshot);
+            ({ row, deliveries, deleted, shares } = snapshot);
             throw error;
           }
         },
@@ -212,7 +280,16 @@ function serviceHarness({
     },
     "./validation": validation,
   });
-  return { service, state: () => ({ row, deliveries, deleted }) };
+  return {
+    service,
+    state: () => ({ row, deliveries, deleted, shares }),
+    serialize: (viewer) => service.serializeReminder(result(), viewer),
+    markAccepted: (userId) => {
+      deliveries = deliveries.map((d) =>
+        d.userId === userId ? { ...d, status: "accepted" } : d,
+      );
+    },
+  };
 }
 const future = () => payload({ scheduledAt: "2099-01-01T12:00:00Z" });
 test("creation checks animal access and atomically enqueues its deliveries", async () => {
@@ -278,6 +355,8 @@ function workerHarness(options = {}) {
   let finish;
   const reminder = {
     id: "reminder",
+    userId: "user-1",
+    recipients: options.recipient ? [{ userId: "user-2" }] : [],
     revision: 1,
     cancelled: false,
     title: "Visite",
@@ -296,13 +375,20 @@ function workerHarness(options = {}) {
     pet: {
       name: "Oslo",
       createdByUserId: options.lostAccess ? "other" : "user-1",
-      owner: [],
+      owner: options.recipient || options.revoked ? [{ id: "user-2" }] : [],
     },
   };
   const delivery = {
     id: "delivery",
     reminderId: "reminder",
     revision: 1,
+    userId: options.recipient || options.revoked ? "user-2" : "user-1",
+    user: {
+      ...reminder.user,
+      ...(options.recipient || options.revoked
+        ? { id: "user-2", name: "Alex" }
+        : {}),
+    },
     channel: options.channel ?? "email",
     noticeMinutes: 60,
     reminder,
@@ -499,14 +585,15 @@ function listRouteHarness({ query = {}, total = 45 } = {}) {
   const db = {
     reminder: {
       count: ({ where }) => {
-        assert.equal(where.AND[0].userId, "session-user");
+        assert.equal(where.AND[0].OR[0].userId, "session-user");
+        assert.equal(where.AND[0].OR[1].recipients.some.userId, "session-user");
         assert.equal(where.AND[0].pet.OR[0].createdByUserId, "session-user");
         const index = state.counts.length;
         state.counts.push(where);
         return [total, 41, 5, 7][index];
       },
       findMany: (options) => {
-        assert.equal(options.where.AND[0].userId, "session-user");
+        assert.equal(options.where.AND[0].OR[0].userId, "session-user");
         state.reads.push(options);
         return Array.from(
           { length: Math.min(options.take, total - options.skip) },
@@ -789,4 +876,301 @@ test("page middleware redirects disabled or unavailable reminders and allows ena
       assert.equal(result.replace, true);
     }
   }
+});
+
+test("sharing validates IDs and only accepts other owners of the selected animal", async () => {
+  for (const recipientIds of [null, "user-2", [""], [12], ["x".repeat(192)]]) {
+    assert.throws(() => validation.validateRecipientIds({ recipientIds }), {
+      statusCode: 400,
+    });
+  }
+  assert.deepEqual(
+    Array.from(
+      validation.validateRecipientIds({ recipientIds: ["user-2", "user-2"] }),
+    ),
+    ["user-2"],
+  );
+  for (const recipientIds of [["outside"], ["user-1"]]) {
+    const harness = serviceHarness();
+    await assert.rejects(
+      () =>
+        harness.service.createReminder("user-1", { ...future(), recipientIds }),
+      { statusCode: 403 },
+    );
+    assert.equal(harness.state().deliveries.length, 0);
+  }
+  const harness = serviceHarness();
+  const reminder = await harness.service.createReminder("user-1", {
+    ...future(),
+    recipientIds: ["user-2", "user-3"],
+  });
+  assert.equal(reminder.isShared, true);
+  assert.equal(reminder.canManage, true);
+  assert.equal(reminder.recipients.length, 2);
+  assert.equal(harness.state().deliveries.length, 12);
+  for (const id of ["user-1", "user-2", "user-3"]) {
+    assert.equal(
+      harness.state().deliveries.filter((d) => d.userId === id).length,
+      4,
+    );
+  }
+});
+
+test("recipients see creator and shared state without seeing the recipient list", () => {
+  const harness = serviceHarness({ recipients: ["user-2", "user-3"] });
+  const received = harness.serialize("user-2");
+  assert.equal(received.canManage, false);
+  assert.equal(received.isShared, true);
+  assert.equal(received.creator.id, "user-1");
+  assert.equal("recipients" in received, false);
+  assert.equal(harness.serialize("user-1").recipients.length, 2);
+});
+
+test("share-only changes preserve revision and other participants' deliveries", async () => {
+  const harness = serviceHarness();
+  await harness.service.createReminder("user-1", future());
+  const creatorDeliveries = structuredClone(harness.state().deliveries);
+  await harness.service.updateReminder("user-1", "new", {
+    ...future(),
+    recipientIds: ["user-2"],
+  });
+  assert.equal(harness.state().row.revision, 1);
+  assert.deepEqual(
+    structuredClone(
+      harness.state().deliveries.filter((d) => d.userId === "user-1"),
+    ),
+    creatorDeliveries,
+  );
+  assert.equal(harness.state().deliveries.length, 8);
+  harness.markAccepted("user-2");
+  await harness.service.updateReminder("user-1", "new", {
+    ...future(),
+    recipientIds: [],
+  });
+  await harness.service.updateReminder("user-1", "new", {
+    ...future(),
+    recipientIds: ["user-2"],
+  });
+  assert.equal(harness.state().deliveries.length, 8);
+  assert.ok(
+    harness
+      .state()
+      .deliveries.filter((d) => d.userId === "user-2")
+      .every((d) => d.status === "accepted"),
+  );
+});
+
+test("re-adding a recipient restores only revoked pending alerts", async () => {
+  const harness = serviceHarness();
+  await harness.service.createReminder("user-1", {
+    ...future(),
+    recipientIds: ["user-2"],
+  });
+  await harness.service.updateReminder("user-1", "new", {
+    ...future(),
+    recipientIds: [],
+  });
+  assert.ok(
+    harness
+      .state()
+      .deliveries.filter((d) => d.userId === "user-2")
+      .every((d) => d.status === "cancelled"),
+  );
+  await harness.service.updateReminder("user-1", "new", {
+    ...future(),
+    recipientIds: ["user-2"],
+  });
+  assert.equal(harness.state().deliveries.length, 8);
+  assert.ok(harness.state().deliveries.every((d) => d.status === "pending"));
+});
+
+test("content edits reschedule all participants and omission preserves the sharing selection", async () => {
+  const harness = serviceHarness();
+  await harness.service.createReminder("user-1", {
+    ...future(),
+    recipientIds: ["user-2"],
+  });
+  await harness.service.updateReminder("user-1", "new", {
+    ...future(),
+    title: "Nouvel intitulé",
+  });
+  assert.deepEqual(Array.from(harness.state().shares), ["user-2"]);
+  assert.equal(harness.state().row.revision, 2);
+  const pending = harness
+    .state()
+    .deliveries.filter((d) => d.status === "pending");
+  assert.equal(pending.length, 8);
+  assert.ok(pending.every((d) => d.revision === 2));
+});
+
+test("failed sharing updates roll back recipients, content and alert changes", async () => {
+  const harness = serviceHarness({ recipients: ["user-2"], failSharing: true });
+  const before = structuredClone(harness.state());
+  await assert.rejects(
+    () =>
+      harness.service.updateReminder("user-1", "reminder-1", {
+        ...future(),
+        title: "Changed",
+        recipientIds: ["user-3"],
+      }),
+    /sharing unavailable/,
+  );
+  assert.deepEqual(harness.state(), before);
+});
+
+test("past and cancelled reminders permit withdrawal but reject new recipients", async () => {
+  for (const options of [
+    { cancelled: true },
+    { scheduledAt: new Date("2020-01-01T12:00:00Z") },
+  ]) {
+    const harness = serviceHarness({ ...options, recipients: ["user-2"] });
+    const input = {
+      ...future(),
+      scheduledAt: harness.state().row.scheduledAt.toISOString(),
+    };
+    await assert.rejects(
+      () =>
+        harness.service.updateReminder("user-1", "reminder-1", {
+          ...input,
+          recipientIds: ["user-2", "user-3"],
+        }),
+      { statusCode: 400 },
+    );
+    await harness.service.updateReminder("user-1", "reminder-1", {
+      ...input,
+      recipientIds: [],
+    });
+    assert.deepEqual(harness.state().shares, []);
+  }
+});
+
+test("management requires current animal access even for the reminder creator", async () => {
+  for (const name of ["updateReminder", "cancelReminder", "deleteReminder"]) {
+    const harness = serviceHarness({ owner: false });
+    await assert.rejects(
+      () => harness.service[name]("user-1", "reminder-1", future()),
+      { statusCode: 403 },
+    );
+    assert.equal(harness.state().deleted, false);
+  }
+});
+
+test("changing animal requires explicit recipients and rejects owners of the previous animal", async () => {
+  const harness = serviceHarness();
+  await assert.rejects(
+    () =>
+      harness.service.updateReminder("user-1", "reminder-1", {
+        ...future(),
+        petId: "13",
+      }),
+    { statusCode: 400 },
+  );
+  await assert.rejects(
+    () =>
+      harness.service.updateReminder("user-1", "reminder-1", {
+        ...future(),
+        petId: "13",
+        recipientIds: ["outside"],
+      }),
+    { statusCode: 403 },
+  );
+});
+
+test("worker notifies an authorized recipient and skips revoked sharing independently", async () => {
+  const recipient = workerHarness({ recipient: true });
+  await recipient.run();
+  assert.deepEqual(recipient.state(), { status: "accepted", sends: 1 });
+  const revoked = workerHarness({ revoked: true });
+  await revoked.run();
+  assert.deepEqual(revoked.state(), { status: "skipped", sends: 0 });
+  const optedOut = workerHarness({
+    recipient: true,
+    user: { wantsRemindersMails: false },
+  });
+  await optedOut.run();
+  assert.deepEqual(optedOut.state(), { status: "skipped", sends: 0 });
+});
+
+test("sharing can change after the last alert without replaying elapsed notifications", async () => {
+  const harness = serviceHarness();
+  const input = {
+    ...future(),
+    scheduledAt: new Date(Date.now() + 30 * 60000).toISOString(),
+    noticeMinutes: [60],
+  };
+  // Create far enough in advance, then move the fixture clock close to its deadline.
+  await harness.service.createReminder("user-1", future());
+  harness.state().row.scheduledAt = new Date(input.scheduledAt);
+  harness.state().row.noticeMinutes = [60];
+  const shared = await harness.service.updateReminder("user-1", "new", {
+    ...input,
+    recipientIds: ["user-2"],
+  });
+  assert.equal(shared.isShared, true);
+  assert.equal(
+    harness.state().deliveries.filter((d) => d.userId === "user-2").length,
+    0,
+  );
+  await harness.service.updateReminder("user-1", "new", {
+    ...input,
+    recipientIds: [],
+  });
+  assert.equal(harness.state().shares.length, 0);
+  await assert.rejects(
+    () =>
+      harness.service.updateReminder("user-1", "new", {
+        ...input,
+        title: "Changed",
+      }),
+    { statusCode: 400 },
+  );
+});
+
+test("sharing owner lookup authenticates, checks animal access and returns only other owners' IDs and names", async () => {
+  let authenticated = false;
+  let access = true;
+  let reads = 0;
+  const route = load(
+    "../server/api/pets/[id]/owners.get.js",
+    {
+      "~~/server/utils/auth": {
+        requireAuth: async (event) => {
+          if (!authenticated) throw createError({ statusCode: 401 });
+          event.context.session = { user: { id: "creator" } };
+        },
+      },
+      "~~/server/utils/pets": {
+        isUserPetOwner: async () => access,
+        getPetOwners: async () => {
+          reads++;
+          return [
+            { id: "creator", name: "Camille", email: "private1@example.com" },
+            { id: "recipient", name: "Alex", email: "private2@example.com" },
+          ];
+        },
+      },
+    },
+    {
+      defineEventHandler: (fn) => fn,
+      getRouterParam: () => "12",
+      getQuery: () => ({ forSharing: "true" }),
+      setHeader() {},
+      createError,
+    },
+  );
+  await assert.rejects(() => route.default({ context: {} }), {
+    statusCode: 401,
+  });
+  assert.equal(reads, 0);
+  authenticated = true;
+  access = false;
+  await assert.rejects(() => route.default({ context: {} }), {
+    statusCode: 403,
+  });
+  assert.equal(reads, 0);
+  access = true;
+  const result = await route.default({ context: {} });
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), [
+    { id: "recipient", name: "Alex" },
+  ]);
 });

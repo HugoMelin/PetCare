@@ -19,6 +19,7 @@ import type {
   Reminder,
   ReminderInput,
   ReminderPet,
+  ReminderPerson,
 } from "~~/shared/types/reminder";
 
 const open = defineModel<boolean>("open", { default: false });
@@ -50,6 +51,7 @@ const form = reactive({
   notes: "",
   noticeMinutes: [1440, 60],
   channels: ["push", "email"] as Reminder["channels"],
+  recipientIds: [] as string[],
 });
 function localDate(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -73,13 +75,55 @@ watch(
       notes: props.reminder?.notes ?? "",
       noticeMinutes: [...(props.reminder?.noticeMinutes ?? [1440, 60])],
       channels: [...(props.reminder?.channels ?? ["push", "email"])],
+      recipientIds: props.reminder?.recipients?.map((r) => r.id) ?? [],
     });
   },
   { immediate: true },
 );
 
+const owners = ref<ReminderPerson[]>([]);
+const ownersLoading = ref(false);
+const ownersError = ref("");
+let ownersRequest = 0;
+watch(
+  [open, () => form.petId],
+  async ([isOpen, petId], previous) => {
+    const request = ++ownersRequest;
+    owners.value = [];
+    ownersError.value = "";
+    ownersLoading.value = false;
+    // Preserve the saved selection when opening; clear it when switching animals.
+    if (previous?.[0] && isOpen && previous[1] !== petId)
+      form.recipientIds = [];
+    if (!isOpen || !petId) return;
+    ownersLoading.value = true;
+    try {
+      const result = await $fetch<ReminderPerson[]>(
+        `/api/pets/${petId}/owners`,
+        {
+          query: { forSharing: "true" },
+        },
+      );
+      if (request === ownersRequest) owners.value = result;
+    } catch {
+      if (request === ownersRequest)
+        ownersError.value =
+          "Impossible de charger les propriétaires. Fermez puis rouvrez le formulaire pour réessayer.";
+    } finally {
+      if (request === ownersRequest) ownersLoading.value = false;
+    }
+  },
+  { immediate: true },
+);
+const canAddRecipients = computed(
+  () =>
+    !props.reminder ||
+    (!props.reminder.cancelled &&
+      Date.parse(props.reminder.scheduledAt) > Date.now()),
+);
+
 function save() {
-  if (props.saving) return;
+  if (props.saving || ownersLoading.value || ownersError.value) return;
   formError.value = "";
   if (
     !form.title.trim() ||
@@ -121,6 +165,7 @@ function save() {
     notes: form.notes.trim(),
     noticeMinutes: [...form.noticeMinutes],
     channels: [...form.channels],
+    recipientIds: [...form.recipientIds],
   });
 }
 </script>
@@ -184,6 +229,40 @@ function save() {
               </SelectContent>
             </Select>
           </div>
+          <p v-if="ownersLoading" role="status" class="text-xs text-gray-500">
+            Chargement des propriétaires…
+          </p>
+          <p v-if="ownersError" role="alert" class="text-sm text-red-600">
+            {{ ownersError }}
+          </p>
+          <fieldset v-if="owners.length" class="space-y-2">
+            <legend class="text-xs font-semibold">Partager avec</legend>
+            <label
+              v-for="owner in owners"
+              :key="owner.id"
+              class="flex items-center gap-2 text-sm"
+            >
+              <input
+                v-model="form.recipientIds"
+                type="checkbox"
+                :value="owner.id"
+                :disabled="
+                  !canAddRecipients &&
+                  !reminder?.recipients?.some((r) => r.id === owner.id)
+                "
+                class="accent-[#279595]"
+              />
+              {{ owner.name }}
+            </label>
+            <p class="text-xs text-gray-500">
+              Les destinataires peuvent consulter ce rappel et recevoir ses
+              alertes selon leurs préférences. Vous seul pouvez le gérer.
+            </p>
+            <p v-if="!canAddRecipients" class="text-xs text-gray-500">
+              Vous pouvez retirer des destinataires. L’ajout est réservé aux
+              rappels à venir et non annulés.
+            </p>
+          </fieldset>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div class="min-w-0">
               <label
@@ -293,6 +372,7 @@ function save() {
               >Annuler</Button
             ><Button
               type="submit"
+              :disabled="ownersLoading || !!ownersError"
               class="focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#279595] focus-visible:outline-offset-[3px]"
               >{{
                 saving
