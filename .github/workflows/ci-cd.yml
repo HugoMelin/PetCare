@@ -32,8 +32,11 @@ jobs:
           node-version: "24"
           cache: "npm"
 
+      - name: Pin npm
+        run: npm install --global npm@11.21.3
+
       - name: Install Dependencies
-        run: npm install
+        run: npm ci
 
       - name: Check ESLint
         run: npm run lint
@@ -46,6 +49,9 @@ jobs:
 
       - name: Test push notifications
         run: npm run test:push
+
+      - name: Test communications
+        run: npm run test:communications
 
       - name: Test personal reminders
         run: npm run test:reminders

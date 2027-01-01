@@ -1,0 +1,207 @@
+{
+  "@lucide/vue": {
+    "declared": "^1.96.0",
+    "resolved": "1.96.0",
+    "group": "dependencies"
+  },
+  "@nuxt/eslint": {
+    "declared": "^1.11.0",
+    "resolved": "1.17.0",
+    "group": "dependencies"
+  },
+  "@nuxt/image": {
+    "declared": "^2.0.0",
+    "resolved": "2.2.1",
+    "group": "dependencies"
+  },
+  "@nuxtjs/tailwindcss": {
+    "declared": "^6.14.0",
+    "resolved": "6.14.0",
+    "group": "dependencies"
+  },
+  "@pinia/nuxt": {
+    "declared": "^0.11.3",
+    "resolved": "0.11.3",
+    "group": "dependencies"
+  },
+  "@prisma/adapter-mariadb": {
+    "declared": "^7.10.0",
+    "resolved": "7.10.0",
+    "group": "dependencies"
+  },
+  "@prisma/client": {
+    "declared": "^7.10.0",
+    "resolved": "7.10.0",
+    "group": "dependencies"
+  },
+  "@vite-pwa/nuxt": {
+    "declared": "^1.1.0",
+    "resolved": "1.1.1",
+    "group": "dependencies"
+  },
+  "@vueuse/core": {
+    "declared": "^14.4.0",
+    "resolved": "14.4.0",
+    "group": "dependencies"
+  },
+  "better-auth": {
+    "declared": "^1.4.5",
+    "resolved": "1.7.32",
+    "group": "dependencies"
+  },
+  "chart.js": {
+    "declared": "^4.5.1",
+    "resolved": "4.5.1",
+    "group": "dependencies"
+  },
+  "class-variance-authority": {
+    "declared": "^0.7.1",
+    "resolved": "0.7.1",
+    "group": "dependencies"
+  },
+  "clsx": {
+    "declared": "^2.1.1",
+    "resolved": "2.1.1",
+    "group": "dependencies"
+  },
+  "dotenv": {
+    "declared": "^17.2.3",
+    "resolved": "17.4.2",
+    "group": "dependencies"
+  },
+  "lucide-vue-next": {
+    "declared": "^1.0.0",
+    "resolved": "1.0.0",
+    "group": "dependencies"
+  },
+  "nodemailer": {
+    "declared": "^10.0.10",
+    "resolved": "10.6.11",
+    "group": "dependencies"
+  },
+  "nuxt": {
+    "declared": "^4.2.1",
+    "resolved": "4.7.1",
+    "group": "dependencies"
+  },
+  "nuxt-lucide-icons": {
+    "declared": "^2.0.0",
+    "resolved": "2.1.0",
+    "group": "dependencies"
+  },
+  "pinia": {
+    "declared": "^3.0.4",
+    "resolved": "3.0.4",
+    "group": "dependencies"
+  },
+  "reka-ui": {
+    "declared": "^2.13.0",
+    "resolved": "2.13.0",
+    "group": "dependencies"
+  },
+  "resend": {
+    "declared": "^6.12.2",
+    "resolved": "6.28.1",
+    "group": "dependencies"
+  },
+  "shadcn-nuxt": {
+    "declared": "^2.6.2",
+    "resolved": "2.8.2",
+    "group": "dependencies"
+  },
+  "sharp": {
+    "declared": "0.35.6",
+    "resolved": "0.35.6",
+    "group": "dependencies"
+  },
+  "tailwind-merge": {
+    "declared": "^3.5.0",
+    "resolved": "3.7.0",
+    "group": "dependencies"
+  },
+  "tailwindcss-animate": {
+    "declared": "^1.0.7",
+    "resolved": "1.0.7",
+    "group": "dependencies"
+  },
+  "vue": {
+    "declared": "^3.5.25",
+    "resolved": "3.5.48",
+    "group": "dependencies"
+  },
+  "vue-chartjs": {
+    "declared": "^5.3.3",
+    "resolved": "5.3.4",
+    "group": "dependencies"
+  },
+  "vue-router": {
+    "declared": "^4.6.3",
+    "resolved": "4.6.4",
+    "group": "dependencies"
+  },
+  "vue-sonner": {
+    "declared": "^2.0.9",
+    "resolved": "2.0.9",
+    "group": "dependencies"
+  },
+  "web-push": {
+    "declared": "^4.0.0",
+    "resolved": "4.0.0",
+    "group": "dependencies"
+  },
+  "workbox-core": {
+    "declared": "^7.4.1",
+    "resolved": "7.4.1",
+    "group": "dependencies"
+  },
+  "workbox-precaching": {
+    "declared": "^7.4.1",
+    "resolved": "7.4.1",
+    "group": "dependencies"
+  },
+  "@types/better-sqlite3": {
+    "declared": "^7.6.13",
+    "resolved": "7.6.13",
+    "group": "devDependencies"
+  },
+  "@types/node": {
+    "declared": "^24.10.1",
+    "resolved": "24.13.6",
+    "group": "devDependencies"
+  },
+  "@types/web-push": {
+    "declared": "^3.6.4",
+    "resolved": "3.6.4",
+    "group": "devDependencies"
+  },
+  "baseline-browser-mapping": {
+    "declared": "^2.10.8",
+    "resolved": "2.11.46",
+    "group": "devDependencies"
+  },
+  "eslint": {
+    "declared": "^10.11.0",
+    "resolved": "10.17.0",
+    "group": "devDependencies"
+  },
+  "eslint-config-prettier": {
+    "declared": "^10.1.8",
+    "resolved": "10.1.8",
+    "group": "devDependencies"
+  },
+  "prettier": {
+    "declared": "^3.7.4",
+    "resolved": "3.9.9",
+    "group": "devDependencies"
+  },
+  "prisma": {
+    "declared": "^7.8.0",
+    "resolved": "7.10.1",
+    "group": "devDependencies"
+  },
+  "typescript": {
+    "declared": "^6.0.3",
+    "resolved": "6.0.3",
+    "group": "devDependencies"
+  }
+}

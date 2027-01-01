@@ -43,73 +43,32 @@ Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduct
 
 ## Setup
 
-Make sure to install dependencies:
+Depuis la racine du dépôt, utiliser Node.js 24 et npm 11.21.3 (`packageManager`).
+Le fichier de référence est `package-lock.json` (format 3), suivi par Git.
 
 ```bash
-# npm
-npm install
-
-# pnpm
-pnpm install
-
-# yarn
-yarn install
-
-# bun
-bun install
+npm install --global npm@11.21.3
+npm ci
 ```
+
+`npm ci` vérifie la cohérence du manifeste et installe les versions verrouillées.
+Pour modifier volontairement les dépendances, utiliser npm puis contrôler le diff
+`package.json` / `package-lock.json`. Ne pas créer un second lockfile.
 
 ## Development Server
 
-Start the development server on `http://localhost:3000`:
-
 ```bash
-# npm
 npm run dev
-
-# pnpm
-pnpm dev
-
-# yarn
-yarn dev
-
-# bun
-bun run dev
 ```
 
 ## Production
 
-Build the application for production:
-
 ```bash
-# npm
 npm run build
-
-# pnpm
-pnpm build
-
-# yarn
-yarn build
-
-# bun
-bun run build
-```
-
-Locally preview production build:
-
-```bash
-# npm
 npm run preview
-
-# pnpm
-pnpm preview
-
-# yarn
-yarn preview
-
-# bun
-bun run preview
 ```
+
+Audit et limites de reproductibilité : [rapport du 01/01/2027](docs/audits/2027-01-01/README.md).
 
 Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
 

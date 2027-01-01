@@ -1,0 +1,148 @@
+effect@3.20.0
+node_modules/effect
+  effect@"3.20.0" from @prisma/config@7.10.1
+  node_modules/@prisma/config
+    @prisma/config@"7.10.1" from prisma@7.10.1
+    node_modules/prisma
+      dev prisma@"^7.8.0" from the root project
+      peerOptional prisma@"^5.0.0 || ^6.0.0 || ^7.0.0" from better-auth@1.7.32
+      node_modules/better-auth
+        better-auth@"^1.4.5" from the root project
+      peerOptional prisma@"^5.0.0 || ^6.0.0 || ^7.0.0" from @better-auth/prisma-adapter@1.7.32
+      node_modules/@better-auth/prisma-adapter
+        @better-auth/prisma-adapter@"1.7.32" from better-auth@1.7.32
+        node_modules/better-auth
+          better-auth@"^1.4.5" from the root project
+      peerOptional prisma@"*" from @prisma/client@7.10.0
+      node_modules/@prisma/client
+        @prisma/client@"^7.10.0" from the root project
+        peerOptional @prisma/client@"^5.0.0 || ^6.0.0 || ^7.0.0" from better-auth@1.7.32
+        node_modules/better-auth
+          better-auth@"^1.4.5" from the root project
+        peerOptional @prisma/client@"^5.0.0 || ^6.0.0 || ^7.0.0" from @better-auth/prisma-adapter@1.7.32
+        node_modules/@better-auth/prisma-adapter
+          @better-auth/prisma-adapter@"1.7.32" from better-auth@1.7.32
+          node_modules/better-auth
+            better-auth@"^1.4.5" from the root project
+
+mysql2@3.24.4
+node_modules/mysql2
+  peerOptional mysql2@"^3.0.0" from better-auth@1.7.32
+  node_modules/better-auth
+    better-auth@"^1.4.5" from the root project
+  peerOptional mysql2@"*" from db0@0.3.4
+  node_modules/db0
+    db0@"^0.3.4" from nitropack@2.14.0
+    node_modules/nitropack
+      nitropack@"^2.14.0" from @nuxt/nitro-server@4.7.1
+      node_modules/@nuxt/nitro-server
+        @nuxt/nitro-server@"4.7.1" from nuxt@4.7.1
+        node_modules/nuxt
+          nuxt@"^4.2.1" from the root project
+          peerOptional nuxt@"^4.0.3" from vue-sonner@2.0.9
+          node_modules/vue-sonner
+            vue-sonner@"^2.0.9" from the root project
+          peer nuxt@"^4.7.1" from @nuxt/nitro-server@4.7.1
+          peer nuxt@"4.7.1" from @nuxt/vite-builder@4.7.1
+          node_modules/@nuxt/vite-builder
+            @nuxt/vite-builder@"4.7.1" from nuxt@4.7.1
+          peer nuxt@"^4.7.1" from @nuxt/nitro-v3-server@4.7.1
+          node_modules/@nuxt/nitro-v3-server
+            @nuxt/nitro-v3-server@"4.7.1" from nuxt@4.7.1
+          peer nuxt@"^4.7.1" from @nuxt/vite-server@4.7.1
+          node_modules/@nuxt/vite-server
+            @nuxt/vite-server@"4.7.1" from nuxt@4.7.1
+    peerOptional db0@">=0.2.1" from unstorage@1.17.6
+    node_modules/unstorage
+      peerOptional unstorage@"*" from ipx@4.1.0
+      node_modules/ipx
+        optional ipx@"^4.1.0" from @nuxt/image@2.2.1
+        node_modules/@nuxt/image
+          @nuxt/image@"^2.0.0" from the root project
+      unstorage@"^1.17.6" from nitropack@2.14.0
+      node_modules/nitropack
+        nitropack@"^2.14.0" from @nuxt/nitro-server@4.7.1
+        node_modules/@nuxt/nitro-server
+          @nuxt/nitro-server@"4.7.1" from nuxt@4.7.1
+          node_modules/nuxt
+            nuxt@"^4.2.1" from the root project
+            peerOptional nuxt@"^4.0.3" from vue-sonner@2.0.9
+            node_modules/vue-sonner
+              vue-sonner@"^2.0.9" from the root project
+            peer nuxt@"^4.7.1" from @nuxt/nitro-server@4.7.1
+            peer nuxt@"4.7.1" from @nuxt/vite-builder@4.7.1
+            node_modules/@nuxt/vite-builder
+              @nuxt/vite-builder@"4.7.1" from nuxt@4.7.1
+            peer nuxt@"^4.7.1" from @nuxt/nitro-v3-server@4.7.1
+            node_modules/@nuxt/nitro-v3-server
+              @nuxt/nitro-v3-server@"4.7.1" from nuxt@4.7.1
+            peer nuxt@"^4.7.1" from @nuxt/vite-server@4.7.1
+            node_modules/@nuxt/vite-server
+              @nuxt/vite-server@"4.7.1" from nuxt@4.7.1
+      unstorage@"^1.17.6" from @nuxt/nitro-server@4.7.1
+      node_modules/@nuxt/nitro-server
+        @nuxt/nitro-server@"4.7.1" from nuxt@4.7.1
+        node_modules/nuxt
+          nuxt@"^4.2.1" from the root project
+          peerOptional nuxt@"^4.0.3" from vue-sonner@2.0.9
+          node_modules/vue-sonner
+            vue-sonner@"^2.0.9" from the root project
+          peer nuxt@"^4.7.1" from @nuxt/nitro-server@4.7.1
+          peer nuxt@"4.7.1" from @nuxt/vite-builder@4.7.1
+          node_modules/@nuxt/vite-builder
+            @nuxt/vite-builder@"4.7.1" from nuxt@4.7.1
+          peer nuxt@"^4.7.1" from @nuxt/nitro-v3-server@4.7.1
+          node_modules/@nuxt/nitro-v3-server
+            @nuxt/nitro-v3-server@"4.7.1" from nuxt@4.7.1
+          peer nuxt@"^4.7.1" from @nuxt/vite-server@4.7.1
+          node_modules/@nuxt/vite-server
+            @nuxt/vite-server@"4.7.1" from nuxt@4.7.1
+  mysql2@"3.24.4" from prisma@7.10.1
+  node_modules/prisma
+    dev prisma@"^7.8.0" from the root project
+    peerOptional prisma@"^5.0.0 || ^6.0.0 || ^7.0.0" from better-auth@1.7.32
+    node_modules/better-auth
+      better-auth@"^1.4.5" from the root project
+    peerOptional prisma@"^5.0.0 || ^6.0.0 || ^7.0.0" from @better-auth/prisma-adapter@1.7.32
+    node_modules/@better-auth/prisma-adapter
+      @better-auth/prisma-adapter@"1.7.32" from better-auth@1.7.32
+      node_modules/better-auth
+        better-auth@"^1.4.5" from the root project
+    peerOptional prisma@"*" from @prisma/client@7.10.0
+    node_modules/@prisma/client
+      @prisma/client@"^7.10.0" from the root project
+      peerOptional @prisma/client@"^5.0.0 || ^6.0.0 || ^7.0.0" from better-auth@1.7.32
+      node_modules/better-auth
+        better-auth@"^1.4.5" from the root project
+      peerOptional @prisma/client@"^5.0.0 || ^6.0.0 || ^7.0.0" from @better-auth/prisma-adapter@1.7.32
+      node_modules/@better-auth/prisma-adapter
+        @better-auth/prisma-adapter@"1.7.32" from better-auth@1.7.32
+        node_modules/better-auth
+          better-auth@"^1.4.5" from the root project
+
+tar@7.5.24
+node_modules/tar
+  tar@"^7.4.0" from @mapbox/node-pre-gyp@2.0.3
+  node_modules/@mapbox/node-pre-gyp
+    @mapbox/node-pre-gyp@"^2.0.0" from @vercel/nft@1.11.23
+    node_modules/@vercel/nft
+      @vercel/nft@"^1.11.12" from nitropack@2.14.0
+      node_modules/nitropack
+        nitropack@"^2.14.0" from @nuxt/nitro-server@4.7.1
+        node_modules/@nuxt/nitro-server
+          @nuxt/nitro-server@"4.7.1" from nuxt@4.7.1
+          node_modules/nuxt
+            nuxt@"^4.2.1" from the root project
+            peerOptional nuxt@"^4.0.3" from vue-sonner@2.0.9
+            node_modules/vue-sonner
+              vue-sonner@"^2.0.9" from the root project
+            peer nuxt@"^4.7.1" from @nuxt/nitro-server@4.7.1
+            peer nuxt@"4.7.1" from @nuxt/vite-builder@4.7.1
+            node_modules/@nuxt/vite-builder
+              @nuxt/vite-builder@"4.7.1" from nuxt@4.7.1
+            peer nuxt@"^4.7.1" from @nuxt/nitro-v3-server@4.7.1
+            node_modules/@nuxt/nitro-v3-server
+              @nuxt/nitro-v3-server@"4.7.1" from nuxt@4.7.1
+            peer nuxt@"^4.7.1" from @nuxt/vite-server@4.7.1
+            node_modules/@nuxt/vite-server
+              @nuxt/vite-server@"4.7.1" from nuxt@4.7.1
