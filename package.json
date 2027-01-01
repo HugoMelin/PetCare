@@ -3,6 +3,7 @@
   "type": "module",
   "version": "0.13.1",
   "private": true,
+  "packageManager": "npm@11.21.3",
   "scripts": {
     "build": "nuxt build",
     "dev": "docker compose up -d db adminer mailhog && nuxt dev",
